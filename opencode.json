@@ -1,0 +1,34 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "ollama/qwen3:8b",
+  "small_model": "ollama/qwen3:8b",
+  "enabled_providers": ["ollama"],
+  "provider": {
+    "ollama": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Ollama (local)",
+      "options": { "baseURL": "http://127.0.0.1:11434/v1" },
+      "models": {
+        "qwen3:8b": {
+          "name": "Qwen3 8B (local)",
+          "tool_call": true,
+          "limit": { "context": 16384, "output": 4096 }
+        }
+      }
+    }
+  },
+  "share": "disabled",
+  "autoupdate": false,
+  "websearch": false,
+  "permission": {
+    "read": "allow",
+    "glob": "allow",
+    "grep": "allow",
+    "list": "allow",
+    "edit": "ask",
+    "bash": "ask",
+    "external_directory": "ask",
+    "webfetch": "deny",
+    "websearch": "deny"
+  }
+}

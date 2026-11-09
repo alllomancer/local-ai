@@ -1,0 +1,13 @@
+#!/bin/sh
+# Launch OpenCode against the local Ollama server only.
+# Turns off the network calls OpenCode would otherwise make on its own.
+export OPENCODE_DISABLE_MODELS_FETCH=1   # don't download the models.dev catalogue
+export OPENCODE_DISABLE_AUTOUPDATE=1     # no update checks
+export OPENCODE_DISABLE_LSP_DOWNLOAD=1   # don't auto-download language servers
+export OPENCODE_DISABLE_CLAUDE_CODE=1    # don't read Claude Code's config/skills
+
+if ! curl -s --max-time 2 http://127.0.0.1:11434/api/version >/dev/null; then
+  echo "Ollama isn't running on 127.0.0.1:11434. Start it first (see RUNBOOK.md)." >&2
+  exit 1
+fi
+exec opencode "$@"

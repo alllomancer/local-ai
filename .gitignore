@@ -1,0 +1,25 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Local / generated
+*.log
+*.bak
+*.bak.*
+.env
+.env.*
+
+# Model weights and downloads (never commit these)
+*.gguf
+*.safetensors
+*.bin
+*.tgz
+*.zip
