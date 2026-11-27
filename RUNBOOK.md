@@ -37,8 +37,8 @@ Versions and checksums are pinned at the top of `install-macos.sh`
    and the local-only config in `~/.config/localcode/opencode.json`. OpenCode's own
    global config (`~/.config/opencode`) is left alone. Re-running keeps one backup
    (`opencode.json.bak`).
-5. **Verifies** Ollama listens on localhost only, cloud is off (from a fresh log), and
-   the model is the pinned build.
+5. **Verifies** Ollama listens on localhost only, cloud is off (from a fresh log), the
+   model is the pinned build, and it loads entirely on the GPU.
 
 It needs internet only for the one-time downloads (Ollama and OpenCode from GitHub, the
 model from Ollama's registry). Both binaries are checked against pinned SHA-256s, and
@@ -56,8 +56,8 @@ the rounded-up figures the script uses for its disk check.
 | Any Mac under 16 GB | `qwen3:4b` | ~3 GB | 8K | Chat and small snippets only |
 | Apple Silicon 16–23 GB, or Intel with 16 GB or more | `qwen3:8b` | ~6 GB | 16K | Usable; Intel is CPU-only whatever its memory (~5 words/sec, minutes per agent step) |
 | Apple Silicon 24–35 GB | `qwen3:14b` | ~10 GB | 16K | Good for chat and small edits |
-| Apple Silicon 36–63 GB (e.g. M4 Pro 48 GB) | `qwen3-coder:30b` | ~19 GB | 32K | Fast mixture-of-experts coding model, best for agent work |
-| Apple Silicon 64 GB+ | `qwen3-coder:30b` | ~19 GB | 64K | Same model, room for bigger projects |
+| Apple Silicon 36–47 GB | `qwen3.5:35b-a3b` | ~22 GB | 32K | Fast mixture-of-experts model on Apple's MLX engine, best for agent work |
+| Apple Silicon 48 GB+ (e.g. M4 Pro 48 GB) | `qwen3.5:35b-a3b` | ~22 GB | 64K | Same model, longer sessions before the agent has to summarise |
 
 The reply limit is a quarter of the context (capped at 16K tokens).
 
@@ -67,10 +67,43 @@ full ID from `curl -s http://127.0.0.1:11434/api/tags`).
 To add another model later: `ollama pull <name>`, then add it under `provider.ollama.models`
 in `~/.config/localcode/opencode.json`.
 
-**Memory.** The model stays loaded for 30 minutes after the last request (about 19 GB
-for the 30B model). Install with `KEEP_ALIVE=5m ./install-macos.sh` to release it sooner.
-Flash attention and an 8-bit context cache are switched on, which roughly halves the
-memory the context itself needs.
+**Memory.** The model stays loaded for 30 minutes after the last request. Install with
+`KEEP_ALIVE=5m ./install-macos.sh` to release it sooner; a longer value keeps the
+prompt cache warm between sessions. `KV_CACHE=q8_0 ./install-macos.sh` stores the
+context in 8 bits to save memory, at a cost in speed.
+
+### Why this model (measured 2026-11-27)
+
+M4 Pro 48 GB, Ollama 0.40.17, 64K context, 16 small Python bug-fix and feature tasks
+with hidden checks, each run once. "In OpenCode" is the pinned OpenCode with this
+repo's config, edits auto-approved and shell commands denied.
+
+| Model | In OpenCode: passed / total time / failed tool calls | Reply speed | Cold read of a 9k-token prompt | Memory |
+|---|---|---|---|---|
+| `qwen3.5:35b-a3b` (default) | 13 of 16 / 339 s / 0 | 65 tokens/sec | 12.5 s | 21.9 GB |
+| `flint:40b` | 16 of 16 / 832 s / 116 | 91 tokens/sec | 11.2 s | 22.6 GB |
+| `qwen3-coder:30b` (previous default) | 11 of 16 / 1,585 s / 3 | 50 tokens/sec | 19.5 s | 25.2 GB |
+
+- `qwen3.5:35b-a3b` is the default because it was the fastest end to end and never
+  sent OpenCode a malformed tool call.
+- `flint:40b` solved everything and generates fastest, but it keeps guessing OpenCode's
+  argument names wrong (`path` for `filePath`) and retrying, which made it 2.5 times
+  slower overall. To try it: `MODEL=flint:40b MODEL_GB=23 CTX=65536 ./install-macos.sh`.
+- `qwen3-coder:30b` has had no update in a year and was the slowest; it leaned on
+  sub-agents and timed out on two tasks.
+- This is a small test: a difference of one or two tasks is noise. The speed and
+  tool-call differences are large enough to trust. The smaller tiers (`qwen3:4b`,
+  `8b`, `14b`) have not been re-evaluated; `qwen3.5:9b` passed 12 of 16 outside
+  OpenCode and is the obvious candidate to test against `qwen3:8b`.
+
+`KV_CACHE` was only measured with `qwen3-coder:30b` (GGUF): the default f16 cache
+generated about 8% faster than `q8_0`, which saved 3 GB at 64K context. Its effect on
+the default model, which runs on Ollama's MLX engine, has not been measured.
+
+Reading a 9k-token prompt cold takes 12 seconds; follow-up turns that reuse it take
+well under a second. So the first prompt of a session is the slow one, and anything
+that changes the start of the prompt (a different `AGENTS.md`) pays it again. A second
+request slot (`OLLAMA_NUM_PARALLEL=2`) was tested and made no difference, so it is not set.
 
 ## Using it
 
@@ -88,7 +121,7 @@ memory the context itself needs.
 | Ollama listens on `127.0.0.1` only (not reachable from the network) | `OLLAMA_HOST` in `~/Library/LaunchAgents/com.local.ollama.plist` |
 | Ollama cloud models and web search off | `~/.ollama/server.json` + `OLLAMA_NO_CLOUD=1` |
 | OpenCode can only use the local Ollama provider | `enabled_providers` in `~/.config/localcode/opencode.json` |
-| A project's own `opencode.json` can't re-enable cloud providers or loosen permissions | `OPENCODE_DISABLE_PROJECT_CONFIG=1` in `localcode` (`LOCALCODE_PROJECT_CONFIG=1 localcode` opts back in for a project you trust) |
+| A project's own `opencode.json` can't re-enable cloud providers or loosen permissions | `OPENCODE_DISABLE_PROJECT_CONFIG=1` in `localcode`. This also skips the project's `.opencode/` folder and `AGENTS.md`; `LOCALCODE_PROJECT_CONFIG=1 localcode` opts back in for a project you trust |
 | `localcode` runs the pinned OpenCode, not another copy on `PATH` | `~/.local/bin/opencode` is preferred in `localcode` |
 | Session sharing off | `"share": "disabled"` |
 | Web fetch and web search tools blocked | `permission.webfetch/websearch: deny`, `"websearch": false` |
@@ -163,8 +196,15 @@ notes before committing, test an install on one Mac, and add a `CHANGELOG.md` en
 - **Very slow / Mac swapping** → use a smaller model, lower `OLLAMA_CONTEXT_LENGTH`
   or `OLLAMA_KEEP_ALIVE` in the plist, then restart.
 - **Install stops with "not the pinned build"** → the model tag was updated upstream.
-  Run `./update-pins.sh --models-only`, review the diff, and re-run the installer.
-- **A project's `opencode.json` or `.opencode/` settings are ignored** → by design;
+  Run `./update-pins.sh --models-only`, review the diff, and re-run the installer. For
+  `qwen3.5:35b-a3b` the pin can only be refreshed on an Apple Silicon Mac that has
+  pulled the model, because Ollama serves those Macs their own (MLX) build of the tag.
+- **Slow on Apple Silicon** → `ollama ps` must show `100% GPU`. If it shows a CPU share,
+  the context is too big for this Mac: re-install with a smaller `CTX`. Also check
+  Low Power Mode is off.
+- **First prompt after a break is slow** → the model was unloaded and the prompt cache
+  went with it. Raise `KEEP_ALIVE`.
+- **A project's `opencode.json`, `.opencode/` or `AGENTS.md` is ignored** → by design;
   run `LOCALCODE_PROJECT_CONFIG=1 localcode` if you trust that project.
 - **Model doesn't call tools / loops** → small models do this; try `/new`, a clearer
   prompt, or a bigger model.

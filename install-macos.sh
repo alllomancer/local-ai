@@ -16,6 +16,7 @@
 # Overrides (environment):
 #   MODEL=qwen3:14b      model to install (also set MODEL_GB, CTX; MODEL_DIGEST to pin it)
 #   KEEP_ALIVE=5m        how long the model stays in memory after use (default 30m)
+#   KV_CACHE=q8_0        halve the context's memory for ~8% slower replies (default f16)
 #
 # No Homebrew, Node or admin password needed. Every binary download is checked
 # against a pinned SHA-256, and the default models against a pinned manifest digest.
@@ -23,15 +24,16 @@
 set -euo pipefail
 
 # --- pins (rewritten by update-pins.sh) ---
-OLLAMA_VERSION="v0.40.15"
-OLLAMA_SHA256="607c79d5d6315ef9d896db83adde736a4c0057196329843544e79b95afb260a8"
+OLLAMA_VERSION="v0.40.17"
+OLLAMA_SHA256="4b9db20d077c5a1e52fb4a6f2e6791f76ae945fd07c9b1a5647c82e927826653"
 OPENCODE_VERSION="v1.19.5"
 OPENCODE_SHA256_ARM64="c1c9e62521192192ef4c3ed1355ada2144055bddb61682217e997b03c55203c1"
 OPENCODE_SHA256_X64="b0212efa6db347187225a17fa3a31c6b261bf4c9f1589a290b0ca902d720d250"
 DIGEST_QWEN3_4B="359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"
 DIGEST_QWEN3_8B="500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41"
 DIGEST_QWEN3_14B="bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8"
-DIGEST_QWEN3_CODER_30B="06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
+# The build Ollama serves to Apple Silicon for this tag (MLX), as reported by a Mac that pulled it.
+DIGEST_QWEN35_35B_A3B="26025611beeb3fe9e4850b1fdae686bebba7cdfa7f13ddb04955f19872ee022a"
 
 CHECK_ONLY=0; ASSUME_YES=0; UNINSTALL=0
 for a in "$@"; do case "$a" in
@@ -117,10 +119,11 @@ PORT_USER=$(lsof -nP -iTCP:11434 -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $1" 
 # =====================================================================
 if [ -n "${MODEL:-}" ]; then
   TIER="manual override"; CTX="${CTX:-16384}"; MODEL_GB="${MODEL_GB:-10}"; MODEL_DIGEST="${MODEL_DIGEST:-}"
-elif [ "$ARCH" = "arm64" ] && [ "$RAM_GB" -ge 64 ]; then
-  MODEL="qwen3-coder:30b"; MODEL_GB=19; CTX=65536; MODEL_DIGEST=$DIGEST_QWEN3_CODER_30B; TIER="Apple Silicon, 64 GB+"
+elif [ "$ARCH" = "arm64" ] && [ "$RAM_GB" -ge 48 ]; then
+  # Measured on an M4 Pro 48 GB: 22 GB resident at 64K context, all on the GPU.
+  MODEL="qwen3.5:35b-a3b"; MODEL_GB=22; CTX=65536; MODEL_DIGEST=$DIGEST_QWEN35_35B_A3B; TIER="Apple Silicon, 48 GB+"
 elif [ "$ARCH" = "arm64" ] && [ "$RAM_GB" -ge 36 ]; then
-  MODEL="qwen3-coder:30b"; MODEL_GB=19; CTX=32768; MODEL_DIGEST=$DIGEST_QWEN3_CODER_30B; TIER="Apple Silicon, 36-63 GB"
+  MODEL="qwen3.5:35b-a3b"; MODEL_GB=22; CTX=32768; MODEL_DIGEST=$DIGEST_QWEN35_35B_A3B; TIER="Apple Silicon, 36-47 GB"
 elif [ "$ARCH" = "arm64" ] && [ "$RAM_GB" -ge 24 ]; then
   MODEL="qwen3:14b";       MODEL_GB=10; CTX=16384; MODEL_DIGEST=$DIGEST_QWEN3_14B;       TIER="Apple Silicon, 24-35 GB"
 elif [ "$RAM_GB" -ge 16 ]; then
@@ -129,12 +132,15 @@ else
   MODEL="qwen3:4b";        MODEL_GB=3;  CTX=8192;  MODEL_DIGEST=$DIGEST_QWEN3_4B;        TIER="under 16 GB"
 fi
 KEEP_ALIVE="${KEEP_ALIVE:-30m}"
+# f16 measured ~8% faster than q8_0 on generation; q8_0 saves ~3 GB at 64K context.
+KV_CACHE="${KV_CACHE:-f16}"
 
 # These values are written into JSON and a plist, so keep them boring.
 [[ "$MODEL" =~ ^[A-Za-z0-9._/:-]+$ ]]    || die "MODEL '$MODEL' has unexpected characters (allowed: letters, digits, . _ / : -)."
 [[ "$CTX" =~ ^[0-9]+$ ]]                 || die "CTX must be a number of tokens, got '$CTX'."
 [[ "$MODEL_GB" =~ ^[0-9]+$ ]]            || die "MODEL_GB must be a whole number of GB, got '$MODEL_GB'."
 [[ "$KEEP_ALIVE" =~ ^(-1|[0-9]+[smh])$ ]] || die "KEEP_ALIVE must look like 5m, 30m, 2h or -1, got '$KEEP_ALIVE'."
+[[ "$KV_CACHE" =~ ^(f16|q8_0|q4_0)$ ]]    || die "KV_CACHE must be f16, q8_0 or q4_0, got '$KV_CACHE'."
 [[ "$MODEL_DIGEST" =~ ^([0-9a-f]{64})?$ ]] || die "MODEL_DIGEST must be a 64-character SHA-256."
 
 OUT_TOKENS=$(( CTX / 4 )); [ "$OUT_TOKENS" -le 16384 ] || OUT_TOKENS=16384
@@ -229,7 +235,7 @@ cat > "$PLIST" <<EOF
     <key>OLLAMA_CONTEXT_LENGTH</key><string>$CTX</string>
     <key>OLLAMA_KEEP_ALIVE</key><string>$KEEP_ALIVE</string>
     <key>OLLAMA_FLASH_ATTENTION</key><string>1</string>
-    <key>OLLAMA_KV_CACHE_TYPE</key><string>q8_0</string>
+    <key>OLLAMA_KV_CACHE_TYPE</key><string>$KV_CACHE</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
@@ -291,5 +297,23 @@ if grep -q "Ollama cloud disabled: true" "$LOG"; then echo "  Ollama cloud: disa
 else warn "Couldn't confirm cloud is disabled in the log."; fi
 echo "  Model: $MODEL installed ($([ -n "$MODEL_DIGEST" ] && echo "matches pinned digest" || echo "unpinned, digest $GOT_DIGEST"))"
 echo "  OpenCode: $("$BIN/opencode" --version)"
+# Load the model once and confirm all of it sits on the GPU; any spill to CPU is very slow.
+if curl -fsS --max-time 300 -o /dev/null -d "{\"model\":\"$MODEL\"}" "$API/api/generate"; then
+  curl -fsS --max-time 10 -o "$WORK/ps.json" "$API/api/ps" || true
+  SIZE=""; VRAM=""
+  for i in 0 1 2 3 4 5 6 7; do
+    NAME=$(plutil -extract "models.$i.name" raw -o - "$WORK/ps.json" 2>/dev/null) || break
+    [ "$NAME" = "$MODEL" ] || continue
+    SIZE=$(plutil -extract "models.$i.size" raw -o - "$WORK/ps.json" 2>/dev/null || true)
+    VRAM=$(plutil -extract "models.$i.size_vram" raw -o - "$WORK/ps.json" 2>/dev/null || true)
+    break
+  done
+  if [ -z "$SIZE" ] || [ -z "$VRAM" ]; then warn "Couldn't read how the model was loaded (ollama ps)."
+  elif [ "$VRAM" -ge "$SIZE" ]; then echo "  Loaded: $(( SIZE / 1073741824 )) GB, 100% on the GPU"
+  elif [ "$ARCH" = "arm64" ]; then
+    warn "Only $(( VRAM * 100 / SIZE ))% of the model fits on the GPU; the rest runs on the CPU and will be slow."
+    warn "Re-run with a smaller context (CTX=$(( CTX / 2 ))) or a smaller MODEL."
+  else echo "  Loaded: $(( SIZE / 1073741824 )) GB on the CPU (Intel)"; fi
+else warn "Couldn't load $MODEL to check GPU use; see $LOG"; fi
 
 say "Done. In a new Terminal window: cd into a project and run  localcode"

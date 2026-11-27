@@ -1,5 +1,35 @@
 # Changelog
 
+## 2026-11-27 (model)
+
+### Changed
+- Apple Silicon with 36 GB or more now installs `qwen3.5:35b-a3b` instead of
+  `qwen3-coder:30b`. In the pinned OpenCode it passed 13 of 16 test tasks in 339 s with
+  no failed tool calls, against 11 of 16 in 1,585 s; it also uses 3 GB less memory.
+  Figures and the `flint:40b` comparison are in RUNBOOK.md.
+- Ollama pin raised from v0.40.15 to v0.40.17, the version the new model was tested on.
+- `update-pins.sh` reads the `qwen3.5:35b-a3b` digest from a local Ollama, because the
+  registry serves Apple Silicon a different build of that tag.
+
+## 2026-11-27 (performance)
+
+Measured on an M4 Pro 48 GB with `qwen3-coder:30b`; figures are in RUNBOOK.md.
+
+### Changed
+- Apple Silicon with 48 GB or more now gets a 64K context (was 32K below 64 GB): 25 GB
+  resident, all on the GPU. 36–47 GB stays at 32K.
+- The context cache is back to full precision (f16), which generated about 8% faster
+  than q8_0. `KV_CACHE=q8_0` restores the memory saving.
+- `localcode` starts loading the model at launch.
+
+### Added
+- The installer loads the model once and warns if any of it runs on the CPU.
+
+### Fixed
+- Secret-file read rules for `.ssh`, `.aws`, `.gnupg` and `.netrc` now match at the
+  project root too (paths are matched relative to the project).
+- Docs: ignoring project config also skips the project's `AGENTS.md`.
+
 ## 2026-11-27
 
 ### Security

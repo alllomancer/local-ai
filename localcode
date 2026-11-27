@@ -14,13 +14,21 @@ if [ ! -f "$OPENCODE_CONFIG" ]; then
 fi
 
 # A project's own opencode.json could re-enable cloud providers or loosen
-# permissions, so it is ignored. LOCALCODE_PROJECT_CONFIG=1 opts back in for
+# permissions, so project config is ignored. That also skips the project's
+# .opencode/ folder and AGENTS.md. LOCALCODE_PROJECT_CONFIG=1 opts back in for
 # projects you trust.
 [ "${LOCALCODE_PROJECT_CONFIG:-0}" = 1 ] || export OPENCODE_DISABLE_PROJECT_CONFIG=1
 
 if ! curl -s --max-time 2 http://127.0.0.1:11434/api/version >/dev/null; then
   echo "Ollama isn't running on 127.0.0.1:11434. Start it first (see RUNBOOK.md)." >&2
   exit 1
+fi
+
+# Start loading the model now, so it is ready by the time the first prompt is typed.
+MODEL=$(sed -n 's#.*"model": *"ollama/\([^"]*\)".*#\1#p' "$OPENCODE_CONFIG" | head -1)
+if [ -n "$MODEL" ]; then
+  curl -s --max-time 300 -o /dev/null -d "{\"model\":\"$MODEL\"}" \
+    http://127.0.0.1:11434/api/generate >/dev/null 2>&1 &
 fi
 
 # Prefer the pinned copy the installer put here over any other opencode on PATH.

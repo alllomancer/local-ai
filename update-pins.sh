@@ -35,6 +35,10 @@ sha_of() {  # SHA-256 of the file at URL $1
   curl -fsSL -o "$WORK/asset" "$1" || die "Download failed: $1"
   shasum -a 256 "$WORK/asset" | awk '{print $1}'
 }
+local_digest() {  # digest a local Ollama reports for installed model $1 (empty if absent or not running)
+  curl -fsS --max-time 5 http://127.0.0.1:11434/api/tags 2>/dev/null | tr '{' '\n' | grep -F "\"name\":\"$1\"" \
+    | grep -o '"digest":"[0-9a-f]*"' | head -1 | cut -d'"' -f4 || true
+}
 manifest_digest() {  # registry manifest digest of model name:tag $1 (what `ollama list` shows as ID)
   curl -fsS -H 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
     "https://registry.ollama.ai/v2/library/${1%%:*}/manifests/${1##*:}" > "$WORK/manifest" \
@@ -63,7 +67,11 @@ echo "Model digests"
 set_pin DIGEST_QWEN3_4B        "$(manifest_digest qwen3:4b)"
 set_pin DIGEST_QWEN3_8B        "$(manifest_digest qwen3:8b)"
 set_pin DIGEST_QWEN3_14B       "$(manifest_digest qwen3:14b)"
-set_pin DIGEST_QWEN3_CODER_30B "$(manifest_digest qwen3-coder:30b)"
+# Ollama serves Apple Silicon a different (MLX) build of this tag than a plain registry
+# request returns, so its digest has to come from a Mac that has pulled it.
+D=$(local_digest qwen3.5:35b-a3b)
+if [ -n "$D" ]; then set_pin DIGEST_QWEN35_35B_A3B "$D"
+else echo "  DIGEST_QWEN35_35B_A3B unchanged: run 'ollama pull qwen3.5:35b-a3b' on an Apple Silicon Mac, then re-run."; fi
 
 echo
 echo "Done. Review with: git diff install-macos.sh"
