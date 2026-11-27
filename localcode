@@ -6,8 +6,24 @@ export OPENCODE_DISABLE_AUTOUPDATE=1     # no update checks
 export OPENCODE_DISABLE_LSP_DOWNLOAD=1   # don't auto-download language servers
 export OPENCODE_DISABLE_CLAUDE_CODE=1    # don't read Claude Code's config/skills
 
+# The local-only config written by install-macos.sh.
+export OPENCODE_CONFIG="${LOCALCODE_CONFIG:-$HOME/.config/localcode/opencode.json}"
+if [ ! -f "$OPENCODE_CONFIG" ]; then
+  echo "Missing $OPENCODE_CONFIG. Run install-macos.sh first." >&2
+  exit 1
+fi
+
+# A project's own opencode.json could re-enable cloud providers or loosen
+# permissions, so it is ignored. LOCALCODE_PROJECT_CONFIG=1 opts back in for
+# projects you trust.
+[ "${LOCALCODE_PROJECT_CONFIG:-0}" = 1 ] || export OPENCODE_DISABLE_PROJECT_CONFIG=1
+
 if ! curl -s --max-time 2 http://127.0.0.1:11434/api/version >/dev/null; then
   echo "Ollama isn't running on 127.0.0.1:11434. Start it first (see RUNBOOK.md)." >&2
   exit 1
 fi
-exec opencode "$@"
+
+# Prefer the pinned copy the installer put here over any other opencode on PATH.
+OC="$HOME/.local/bin/opencode"
+[ -x "$OC" ] || OC=opencode
+exec "$OC" "$@"

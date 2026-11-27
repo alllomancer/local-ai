@@ -11,36 +11,87 @@
 #   ./install-macos.sh               profile, confirm, install
 #   ./install-macos.sh --check       profile and show the plan only (changes nothing)
 #   ./install-macos.sh --yes         don't ask for confirmation
-#   MODEL=qwen3:14b ./install-macos.sh   override the model choice
+#   ./install-macos.sh --uninstall   remove everything this script installed (keeps models)
+#
+# Overrides (environment):
+#   MODEL=qwen3:14b      model to install (also set MODEL_GB, CTX; MODEL_DIGEST to pin it)
+#   KEEP_ALIVE=5m        how long the model stays in memory after use (default 30m)
 #
 # No Homebrew, Node or admin password needed. Every binary download is checked
-# against a pinned SHA-256.
+# against a pinned SHA-256, and the default models against a pinned manifest digest.
+# Refresh the pins with ./update-pins.sh.
 set -euo pipefail
 
+# --- pins (rewritten by update-pins.sh) ---
 OLLAMA_VERSION="v0.40.15"
 OLLAMA_SHA256="607c79d5d6315ef9d896db83adde736a4c0057196329843544e79b95afb260a8"
 OPENCODE_VERSION="v1.19.5"
 OPENCODE_SHA256_ARM64="c1c9e62521192192ef4c3ed1355ada2144055bddb61682217e997b03c55203c1"
 OPENCODE_SHA256_X64="b0212efa6db347187225a17fa3a31c6b261bf4c9f1589a290b0ca902d720d250"
+DIGEST_QWEN3_4B="359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"
+DIGEST_QWEN3_8B="500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41"
+DIGEST_QWEN3_14B="bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8"
+DIGEST_QWEN3_CODER_30B="06c1097efce0431c2045fe7b2e5108366e43bee1b4603a7aded8f21689e90bca"
 
-CHECK_ONLY=0; ASSUME_YES=0
+CHECK_ONLY=0; ASSUME_YES=0; UNINSTALL=0
 for a in "$@"; do case "$a" in
-  --check) CHECK_ONLY=1 ;; --yes|-y) ASSUME_YES=1 ;;
-  -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
+  --check) CHECK_ONLY=1 ;; --yes|-y) ASSUME_YES=1 ;; --uninstall) UNINSTALL=1 ;;
+  -h|--help) awk 'NR>1 && /^#/{sub(/^# ?/,""); print; next} NR>1{exit}' "$0"; exit 0 ;;
   *) echo "Unknown option: $a"; exit 2 ;;
 esac; done
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BIN="$HOME/.local/bin"
+OLLAMA_DIR="$HOME/.local/ollama"
+CFG_DIR="$HOME/.config/localcode"
+CFG="$CFG_DIR/opencode.json"
+LABEL="com.local.ollama"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+LOG="$HOME/Library/Logs/ollama/server.log"
+API="http://127.0.0.1:11434"
+
 say()  { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[33m!! %s\033[0m\n' "$*"; }
 die()  { printf '\033[31mERROR: %s\033[0m\n' "$*"; exit 1; }
+confirm() {  # confirm "question" -> returns 0 on yes
+  [ "$ASSUME_YES" = 1 ] && return 0
+  local reply=""
+  printf '\n%s [y/N] ' "$1"
+  read -r reply || reply=""
+  [[ "$reply" =~ ^[Yy]$ ]]
+}
+
+[ "$(uname -s)" = "Darwin" ] || die "This script is for macOS."
+
+# =====================================================================
+# Uninstall
+# =====================================================================
+if [ "$UNINSTALL" = 1 ]; then
+  say "Uninstall"
+  cat <<EOF
+  Stops and removes   $LABEL (login service) and $PLIST
+  Deletes             $OLLAMA_DIR
+                      $BIN/{ollama,opencode,localcode}
+                      $CFG_DIR
+                      $HOME/Library/Logs/ollama
+  Keeps               $HOME/.ollama (downloaded models; may be shared with another Ollama)
+                      $HOME/.config/opencode (OpenCode's own global config, if any)
+EOF
+  confirm "Remove these?" || { echo "Cancelled."; exit 0; }
+  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+  rm -f "$PLIST"
+  # Only remove the ollama link if it is ours.
+  if [ -L "$BIN/ollama" ] && [ "$(readlink "$BIN/ollama")" = "$OLLAMA_DIR/ollama" ]; then rm -f "$BIN/ollama"; fi
+  rm -rf "$OLLAMA_DIR" "$CFG_DIR" "$HOME/Library/Logs/ollama"
+  rm -f "$BIN/opencode" "$BIN/localcode"
+  say "Uninstalled."
+  echo "  To also delete the models: rm -rf ~/.ollama"
+  exit 0
+fi
 
 # =====================================================================
 # 1. Profile this Mac
 # =====================================================================
-[ "$(uname -s)" = "Darwin" ] || die "This script is for macOS."
-
 # Real hardware, even if this shell runs under Rosetta.
 if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = "1" ]; then ARCH=arm64; else ARCH=x86_64; fi
 CHIP=$(sysctl -n machdep.cpu.brand_string 2>/dev/null || echo unknown)
@@ -50,32 +101,43 @@ RAM_GB=$(( $(sysctl -n hw.memsize) / 1073741824 ))
 FREE_GB=$(df -g "$HOME" | awk 'NR==2{print $4}')
 MACOS=$(sw_vers -productVersion)
 MACOS_MAJOR=${MACOS%%.*}
-GPU=$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' '/Chipset Model/{print $2}' | paste -sd '/' - | sed 's#/# + #g')
+GPU=$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' '/Chipset Model/{print $2}' | paste -sd '/' - | sed 's#/# + #g' || true)
 
 EXISTING=""
 command -v ollama >/dev/null 2>&1 && EXISTING+=" ollama($(command -v ollama))"
 [ -d /Applications/Ollama.app ] && EXISTING+=" Ollama.app"
 command -v opencode >/dev/null 2>&1 && EXISTING+=" opencode($(command -v opencode))"
-PORT_USER=$(lsof -nP -iTCP:11434 -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $1" on "$9}' | sort -u | paste -sd ', ' -)
+PORT_USER=$(lsof -nP -iTCP:11434 -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $1" on "$9}' | sort -u | paste -sd ', ' - || true)  # lsof exits 1 when the port is free
 
 # =====================================================================
 # 2. Choose the model
 #    Rule of thumb: the model plus its working memory should use no more
 #    than ~60% of RAM, so the Mac stays usable alongside it.
+#    This table is the source of truth; RUNBOOK.md mirrors it.
 # =====================================================================
 if [ -n "${MODEL:-}" ]; then
-  TIER="manual override"; CTX="${CTX:-16384}"; MODEL_GB="${MODEL_GB:-10}"
+  TIER="manual override"; CTX="${CTX:-16384}"; MODEL_GB="${MODEL_GB:-10}"; MODEL_DIGEST="${MODEL_DIGEST:-}"
 elif [ "$ARCH" = "arm64" ] && [ "$RAM_GB" -ge 64 ]; then
-  MODEL="qwen3-coder:30b"; MODEL_GB=19; CTX=65536; TIER="Apple Silicon, 64 GB+"
+  MODEL="qwen3-coder:30b"; MODEL_GB=19; CTX=65536; MODEL_DIGEST=$DIGEST_QWEN3_CODER_30B; TIER="Apple Silicon, 64 GB+"
 elif [ "$ARCH" = "arm64" ] && [ "$RAM_GB" -ge 36 ]; then
-  MODEL="qwen3-coder:30b"; MODEL_GB=19; CTX=32768; TIER="Apple Silicon, 36-48 GB"
+  MODEL="qwen3-coder:30b"; MODEL_GB=19; CTX=32768; MODEL_DIGEST=$DIGEST_QWEN3_CODER_30B; TIER="Apple Silicon, 36-63 GB"
 elif [ "$ARCH" = "arm64" ] && [ "$RAM_GB" -ge 24 ]; then
-  MODEL="qwen3:14b";       MODEL_GB=10; CTX=16384; TIER="Apple Silicon, 24-32 GB"
+  MODEL="qwen3:14b";       MODEL_GB=10; CTX=16384; MODEL_DIGEST=$DIGEST_QWEN3_14B;       TIER="Apple Silicon, 24-35 GB"
 elif [ "$RAM_GB" -ge 16 ]; then
-  MODEL="qwen3:8b";        MODEL_GB=6;  CTX=16384; TIER="16 GB (or Intel)"
+  MODEL="qwen3:8b";        MODEL_GB=6;  CTX=16384; MODEL_DIGEST=$DIGEST_QWEN3_8B;        TIER="Apple Silicon 16-23 GB, or Intel 16 GB+"
 else
-  MODEL="qwen3:4b";        MODEL_GB=3;  CTX=8192;  TIER="under 16 GB"
+  MODEL="qwen3:4b";        MODEL_GB=3;  CTX=8192;  MODEL_DIGEST=$DIGEST_QWEN3_4B;        TIER="under 16 GB"
 fi
+KEEP_ALIVE="${KEEP_ALIVE:-30m}"
+
+# These values are written into JSON and a plist, so keep them boring.
+[[ "$MODEL" =~ ^[A-Za-z0-9._/:-]+$ ]]    || die "MODEL '$MODEL' has unexpected characters (allowed: letters, digits, . _ / : -)."
+[[ "$CTX" =~ ^[0-9]+$ ]]                 || die "CTX must be a number of tokens, got '$CTX'."
+[[ "$MODEL_GB" =~ ^[0-9]+$ ]]            || die "MODEL_GB must be a whole number of GB, got '$MODEL_GB'."
+[[ "$KEEP_ALIVE" =~ ^(-1|[0-9]+[smh])$ ]] || die "KEEP_ALIVE must look like 5m, 30m, 2h or -1, got '$KEEP_ALIVE'."
+[[ "$MODEL_DIGEST" =~ ^([0-9a-f]{64})?$ ]] || die "MODEL_DIGEST must be a 64-character SHA-256."
+
+OUT_TOKENS=$(( CTX / 4 )); [ "$OUT_TOKENS" -le 16384 ] || OUT_TOKENS=16384
 SPEED="fast (GPU via Metal)"
 [ "$ARCH" = "x86_64" ] && SPEED="slow, roughly 5 words/sec (Intel: CPU only)"
 NEED_GB=$(( MODEL_GB + 2 ))   # model + Ollama + OpenCode + headroom
@@ -95,38 +157,48 @@ EOF
 say "Plan"
 cat <<EOF
   Tier         $TIER
-  Model        $MODEL  (~${MODEL_GB} GB download)
-  Context      $CTX tokens
+  Model        $MODEL  (~${MODEL_GB} GB download, $([ -n "$MODEL_DIGEST" ] && echo "digest pinned" || echo "digest NOT pinned"))
+  Context      $CTX tokens (replies up to $OUT_TOKENS), kept in memory $KEEP_ALIVE after use
   Expected     $SPEED
   Installs     Ollama $OLLAMA_VERSION  -> ~/.local/ollama  (login service, 127.0.0.1 only, cloud off)
                OpenCode $OPENCODE_VERSION -> ~/.local/bin/opencode (+ localcode launcher)
-               Config   -> ~/.config/opencode/opencode.json (existing file backed up)
+               Config   -> ~/.config/localcode/opencode.json (OpenCode's global config is not touched)
 EOF
 
 # --- blockers and warnings ---
 [ "$MACOS_MAJOR" -ge 14 ] || die "macOS 14 (Sonoma) or newer required; this Mac has $MACOS."
 [ "$FREE_GB" -ge "$NEED_GB" ] || die "Need ~${NEED_GB} GB free disk, only ${FREE_GB} GB available."
-[ -d "$HERE" ] && [ -f "$HERE/opencode.json" ] && [ -f "$HERE/localcode" ] \
+[ -f "$HERE/opencode.json" ] && [ -f "$HERE/localcode" ] \
   || die "Run this from the local-ai folder (opencode.json and localcode must sit next to it)."
-if [ -n "$PORT_USER" ] && ! launchctl print "gui/$(id -u)/com.local.ollama" >/dev/null 2>&1; then
+
+# Render the config now, so --check also proves the template is sound.
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+sed -e "s#__MODEL__#$MODEL#g" -e "s#\"__CTX__\"#$CTX#g" -e "s#\"__OUTPUT__\"#$OUT_TOKENS#g" \
+  "$HERE/opencode.json" > "$WORK/opencode.json"
+if grep -q '__[A-Z]*__' "$WORK/opencode.json"; then die "opencode.json has a placeholder this script doesn't fill."; fi
+plutil -convert xml1 -o /dev/null "$WORK/opencode.json" 2>/dev/null || die "Rendered opencode.json is not valid JSON."
+
+if [ -n "$PORT_USER" ] && ! launchctl print "gui/$(id -u)/$LABEL" >/dev/null 2>&1; then
   warn "Something already listens on port 11434 ($PORT_USER)."
   warn "Quit the Ollama app (menu bar) or stop the other server, then re-run."
   [ "$CHECK_ONLY" = 1 ] || exit 1
 fi
 [ -d /Applications/Ollama.app ] && warn "Ollama.app is installed. Keep it quit (it auto-updates and has cloud sign-in); this setup uses its own copy."
 [ "$ARCH" = "x86_64" ] && warn "Intel Mac: works, but agent tasks will take minutes per step."
+[ -z "$MODEL_DIGEST" ] && warn "No pinned digest for $MODEL: whatever the registry serves under that tag will be installed."
 
 [ "$CHECK_ONLY" = 1 ] && { say "Check only — nothing changed."; exit 0; }
 
-if [ "$ASSUME_YES" != 1 ]; then
-  printf '\nProceed with install and ~%s GB of downloads? [y/N] ' "$((MODEL_GB + 1))"
-  read -r reply; [[ "$reply" =~ ^[Yy]$ ]] || { echo "Cancelled."; exit 0; }
-fi
+confirm "Proceed with install and ~$((MODEL_GB + 1)) GB of downloads?" || { echo "Cancelled."; exit 0; }
 
-WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 verify() { local got; got=$(shasum -a 256 "$1" | awk '{print $1}')
   [ "$got" = "$2" ] || die "Checksum mismatch for $(basename "$1") (got $got)"; }
-mkdir -p "$BIN" "$HOME/.local/ollama" "$HOME/.ollama" "$HOME/.config/opencode" "$HOME/Library/Logs/ollama"
+xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+installed_digest() {  # the manifest digest Ollama reports for model $1 (empty if absent)
+  curl -fsS --max-time 10 "$API/api/tags" | tr '{' '\n' | grep -F "\"name\":\"$1\"" \
+    | grep -o '"digest":"[0-9a-f]*"' | head -1 | cut -d'"' -f4 || true
+}
+mkdir -p "$BIN" "$HOME/.ollama" "$CFG_DIR" "$(dirname "$LOG")" "$(dirname "$PLIST")"
 
 # =====================================================================
 # 3. Ollama
@@ -135,41 +207,55 @@ say "Installing Ollama $OLLAMA_VERSION"
 curl -fL --progress-bar -o "$WORK/ollama.tgz" \
   "https://github.com/ollama/ollama/releases/download/$OLLAMA_VERSION/ollama-darwin.tgz"
 verify "$WORK/ollama.tgz" "$OLLAMA_SHA256"
-tar xzf "$WORK/ollama.tgz" -C "$HOME/.local/ollama"
-xattr -dr com.apple.quarantine "$HOME/.local/ollama" 2>/dev/null || true
-ln -sf "$HOME/.local/ollama/ollama" "$BIN/ollama"
+# Stop the old copy first, then replace it wholesale so no stale files survive an upgrade.
+launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+rm -rf "$OLLAMA_DIR"; mkdir -p "$OLLAMA_DIR"
+tar xzf "$WORK/ollama.tgz" -C "$OLLAMA_DIR"
+xattr -dr com.apple.quarantine "$OLLAMA_DIR" 2>/dev/null || true
+ln -sf "$OLLAMA_DIR/ollama" "$BIN/ollama"
 
 echo '{ "disable_ollama_cloud": true }' > "$HOME/.ollama/server.json"
 
-PLIST="$HOME/Library/LaunchAgents/com.local.ollama.plist"
+XHOME=$(xml_escape "$HOME")
 cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key><string>com.local.ollama</string>
-  <key>ProgramArguments</key><array><string>$HOME/.local/ollama/ollama</string><string>serve</string></array>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>$XHOME/.local/ollama/ollama</string><string>serve</string></array>
   <key>EnvironmentVariables</key><dict>
     <key>OLLAMA_HOST</key><string>127.0.0.1:11434</string>
     <key>OLLAMA_NO_CLOUD</key><string>1</string>
     <key>OLLAMA_CONTEXT_LENGTH</key><string>$CTX</string>
-    <key>OLLAMA_KEEP_ALIVE</key><string>30m</string>
+    <key>OLLAMA_KEEP_ALIVE</key><string>$KEEP_ALIVE</string>
+    <key>OLLAMA_FLASH_ATTENTION</key><string>1</string>
+    <key>OLLAMA_KV_CACHE_TYPE</key><string>q8_0</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$HOME/Library/Logs/ollama/server.log</string>
-  <key>StandardErrorPath</key><string>$HOME/Library/Logs/ollama/server.log</string>
+  <key>StandardOutPath</key><string>$XHOME/Library/Logs/ollama/server.log</string>
+  <key>StandardErrorPath</key><string>$XHOME/Library/Logs/ollama/server.log</string>
 </dict></plist>
 EOF
-launchctl bootout "gui/$(id -u)/com.local.ollama" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
-for _ in $(seq 1 30); do curl -s --max-time 1 http://127.0.0.1:11434/api/version >/dev/null && break; sleep 1; done
-curl -s --max-time 2 http://127.0.0.1:11434/api/version >/dev/null || die "Ollama didn't start; see ~/Library/Logs/ollama/server.log"
+plutil -lint "$PLIST" >/dev/null || die "Generated $PLIST is not a valid plist."
+: > "$LOG"   # fresh log, so the checks below read this start-up and not an old one
+launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null \
+  || { sleep 2; launchctl bootstrap "gui/$(id -u)" "$PLIST"; }   # the old service can take a moment to go away
+for _ in $(seq 1 30); do curl -s --max-time 1 "$API/api/version" >/dev/null && break; sleep 1; done
+curl -s --max-time 2 "$API/api/version" >/dev/null || die "Ollama didn't start; see $LOG"
 
 # =====================================================================
 # 4. Model
 # =====================================================================
 say "Downloading model $MODEL (one time; resumes if interrupted)"
 "$BIN/ollama" pull "$MODEL"
+GOT_DIGEST=$(installed_digest "$MODEL")
+[ -n "$GOT_DIGEST" ] || die "Model $MODEL is missing after the download."
+if [ -n "$MODEL_DIGEST" ] && [ "$GOT_DIGEST" != "$MODEL_DIGEST" ]; then
+  die "Model $MODEL is not the pinned build (got $GOT_DIGEST, expected $MODEL_DIGEST).
+The tag was probably updated upstream. Review and re-pin with ./update-pins.sh,
+or remove it with: ollama rm $MODEL"
+fi
 
 # =====================================================================
 # 5. OpenCode
@@ -184,13 +270,12 @@ unzip -oq "$WORK/opencode.zip" -d "$WORK/oc"
 install -m 755 "$(find "$WORK/oc" -type f -name opencode | head -1)" "$BIN/opencode"
 xattr -d com.apple.quarantine "$BIN/opencode" 2>/dev/null || true
 
-CFG="$HOME/.config/opencode/opencode.json"
-[ -f "$CFG" ] && cp "$CFG" "$CFG.bak.$(date +%s)"
-sed -e "s#qwen3:8b#$MODEL#g" -e "s#\"context\": 16384#\"context\": $CTX#" \
-    -e "s#Qwen3 8B (local)#$MODEL (local)#" "$HERE/opencode.json" > "$CFG"
+if [ -f "$CFG" ]; then cp "$CFG" "$CFG.bak"; fi   # one backup, replaced on each run
+install -m 644 "$WORK/opencode.json" "$CFG"
 install -m 755 "$HERE/localcode" "$BIN/localcode"
 
 case ":$PATH:" in *":$BIN:"*) ;; *)
+  # shellcheck disable=SC2016  # the literal $HOME/$PATH belong in .zshrc
   grep -qs 'HOME/.local/bin' "$HOME/.zshrc" || echo 'export PATH="$HOME/.local/bin:$PATH"' >> "$HOME/.zshrc"
   export PATH="$BIN:$PATH"; warn "Added ~/.local/bin to PATH in ~/.zshrc — open a new Terminal window." ;;
 esac
@@ -199,12 +284,12 @@ esac
 # 6. Verify
 # =====================================================================
 say "Verifying"
-LISTEN=$(lsof -nP -iTCP:11434 -sTCP:LISTEN | awk 'NR>1{print $9}' | sort -u)
+LISTEN=$(lsof -nP -iTCP:11434 -sTCP:LISTEN | awk 'NR>1{print $9}' | sort -u || true)
 echo "  Ollama listens on: $LISTEN"
 [ "$LISTEN" = "127.0.0.1:11434" ] || die "Ollama is reachable from outside this Mac — check OLLAMA_HOST."
-grep -q "Ollama cloud disabled: true" "$HOME/Library/Logs/ollama/server.log" \
-  && echo "  Ollama cloud: disabled" || warn "Couldn't confirm cloud is disabled in the log."
-"$BIN/ollama" list | grep -q "^$MODEL" && echo "  Model: $MODEL installed" || die "Model missing."
+if grep -q "Ollama cloud disabled: true" "$LOG"; then echo "  Ollama cloud: disabled"
+else warn "Couldn't confirm cloud is disabled in the log."; fi
+echo "  Model: $MODEL installed ($([ -n "$MODEL_DIGEST" ] && echo "matches pinned digest" || echo "unpinned, digest $GOT_DIGEST"))"
 echo "  OpenCode: $("$BIN/opencode" --version)"
 
 say "Done. In a new Terminal window: cd into a project and run  localcode"

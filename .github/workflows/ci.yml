@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint and secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: shellcheck
+        run: shellcheck install-macos.sh update-pins.sh localcode .githooks/pre-commit
+      - name: opencode.json is valid JSON
+        run: jq -e . opencode.json > /dev/null
+      - name: Secret scan (gitleaks)
+        run: |
+          curl -fsSL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks git --redact --no-banner .
+
+  dry-run:
+    name: Installer dry run (macOS)
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Profile, pick a model, render the config (changes nothing)
+        run: ./install-macos.sh --check
+      - name: Same with a model override
+        run: MODEL=devstral-small-2:24b MODEL_GB=16 CTX=32768 ./install-macos.sh --check
+      - name: Unsafe model names are rejected
+        run: |
+          if MODEL='a#b&c' ./install-macos.sh --check; then
+            echo "expected a rejection"; exit 1
+          fi

@@ -3,11 +3,14 @@
 A Claude Code–style coding agent that runs entirely on one Mac. Prompts never leave
 the machine, and the model server only accepts connections from the machine itself.
 
-| Piece | What it does | Version |
-|---|---|---|
-| **Ollama** | Runs the model and serves it on `127.0.0.1:11434` | v0.40.15 |
-| **OpenCode** | Terminal UI agent (chat, reads/edits files, runs commands) | v1.19.5 |
-| **Model** | Chosen from the Mac's memory (table below) | — |
+| Piece | What it does |
+|---|---|
+| **Ollama** | Runs the model and serves it on `127.0.0.1:11434` |
+| **OpenCode** | Terminal UI agent (chat, reads/edits files, runs commands) |
+| **Model** | Chosen from the Mac's memory (table below) |
+
+Versions and checksums are pinned at the top of `install-macos.sh`
+(`./install-macos.sh --check` prints them). That file is the single source of truth.
 
 ## Install on a new Mac
 
@@ -31,31 +34,49 @@ the machine, and the model server only accepts connections from the machine itse
 3. **Shows the plan and asks** before downloading. It stops if macOS is older than 14,
    disk is short, or another server already holds port 11434 (e.g. the Ollama menu-bar app).
 4. **Installs** Ollama (login service, `127.0.0.1` only, cloud off), the model, OpenCode
-   and the local-only config. Existing OpenCode config is backed up first.
-5. **Verifies** Ollama listens on localhost only, cloud is off, and the model is present.
+   and the local-only config in `~/.config/localcode/opencode.json`. OpenCode's own
+   global config (`~/.config/opencode`) is left alone. Re-running keeps one backup
+   (`opencode.json.bak`).
+5. **Verifies** Ollama listens on localhost only, cloud is off (from a fresh log), and
+   the model is the pinned build.
 
 It needs internet only for the one-time downloads (Ollama and OpenCode from GitHub, the
-model from Ollama's registry). Both binaries are checked against pinned SHA-256s. No
-admin password, Homebrew or Node is needed. Flags: `--check`, `--yes` (no prompt).
+model from Ollama's registry). Both binaries are checked against pinned SHA-256s, and
+the default models against a pinned manifest digest, so a re-tagged model stops the
+install. No admin password, Homebrew or Node is needed.
+Flags: `--check`, `--yes` (no prompt), `--uninstall`.
 
 ### Model by machine
 
+This mirrors the tier table in `install-macos.sh`, which decides. Download sizes are
+the rounded-up figures the script uses for its disk check.
+
 | Mac profile | Model | Download | Context | What to expect |
 |---|---|---|---|---|
-| Under 16 GB | `qwen3:4b` | 2.5 GB | 8K | Chat and small snippets only |
-| 16 GB, or any Intel Mac | `qwen3:8b` | 5.2 GB | 16K | Usable; Intel is CPU-only (~5 words/sec, minutes per agent step) |
-| Apple Silicon 24–32 GB | `qwen3:14b` | 9.3 GB | 16K | Good for chat and small edits |
-| Apple Silicon 36–48 GB (e.g. M4 Pro 48 GB) | `qwen3-coder:30b` | 18.6 GB | 32K | Fast mixture-of-experts coding model, best for agent work |
-| Apple Silicon 64 GB+ | `qwen3-coder:30b` | 18.6 GB | 64K | Same model, room for bigger projects |
+| Any Mac under 16 GB | `qwen3:4b` | ~3 GB | 8K | Chat and small snippets only |
+| Apple Silicon 16–23 GB, or Intel with 16 GB or more | `qwen3:8b` | ~6 GB | 16K | Usable; Intel is CPU-only whatever its memory (~5 words/sec, minutes per agent step) |
+| Apple Silicon 24–35 GB | `qwen3:14b` | ~10 GB | 16K | Good for chat and small edits |
+| Apple Silicon 36–63 GB (e.g. M4 Pro 48 GB) | `qwen3-coder:30b` | ~19 GB | 32K | Fast mixture-of-experts coding model, best for agent work |
+| Apple Silicon 64 GB+ | `qwen3-coder:30b` | ~19 GB | 64K | Same model, room for bigger projects |
 
-Override: `MODEL=devstral-small-2:24b MODEL_GB=16 CTX=32768 ./install-macos.sh`.
+The reply limit is a quarter of the context (capped at 16K tokens).
+
+Override: `MODEL=devstral-small-2:24b MODEL_GB=16 CTX=32768 ./install-macos.sh`. An
+override model is not digest-pinned unless you also pass `MODEL_DIGEST=<sha256>` (the
+full ID from `curl -s http://127.0.0.1:11434/api/tags`).
 To add another model later: `ollama pull <name>`, then add it under `provider.ollama.models`
-in `~/.config/opencode/opencode.json`.
+in `~/.config/localcode/opencode.json`.
+
+**Memory.** The model stays loaded for 30 minutes after the last request (about 19 GB
+for the 30B model). Install with `KEEP_ALIVE=5m ./install-macos.sh` to release it sooner.
+Flash attention and an 8-bit context cache are switched on, which roughly halves the
+memory the context itself needs.
 
 ## Using it
 
-- `localcode` in a project folder opens the UI. Type a request; it reads files freely,
-  but **asks before every file edit or shell command**.
+- `localcode` in a project folder opens the UI. Type a request; it reads files freely
+  (except common secret files, see Guardrails), but **asks before every file edit or
+  shell command**.
 - `Tab` switches between **build** (can change things) and **plan** (read-only) agents.
 - `/models` switches model, `/new` starts a fresh session, `/undo` reverts the last change.
 - `localcode run "explain src/main.py"` runs one prompt without the UI.
@@ -66,7 +87,9 @@ in `~/.config/opencode/opencode.json`.
 |---|---|
 | Ollama listens on `127.0.0.1` only (not reachable from the network) | `OLLAMA_HOST` in `~/Library/LaunchAgents/com.local.ollama.plist` |
 | Ollama cloud models and web search off | `~/.ollama/server.json` + `OLLAMA_NO_CLOUD=1` |
-| OpenCode can only use the local Ollama provider | `enabled_providers` in `opencode.json` |
+| OpenCode can only use the local Ollama provider | `enabled_providers` in `~/.config/localcode/opencode.json` |
+| A project's own `opencode.json` can't re-enable cloud providers or loosen permissions | `OPENCODE_DISABLE_PROJECT_CONFIG=1` in `localcode` (`LOCALCODE_PROJECT_CONFIG=1 localcode` opts back in for a project you trust) |
+| `localcode` runs the pinned OpenCode, not another copy on `PATH` | `~/.local/bin/opencode` is preferred in `localcode` |
 | Session sharing off | `"share": "disabled"` |
 | Web fetch and web search tools blocked | `permission.webfetch/websearch: deny`, `"websearch": false` |
 | No update checks, model-catalogue fetch or language-server downloads | env vars in `localcode` |
@@ -76,6 +99,9 @@ in `~/.config/opencode/opencode.json`.
 (e.g. `curl`, `pip install`) — that's why every command needs your approval. Read what
 it proposes before approving. On first run, OpenCode fetches the small
 `@ai-sdk/openai-compatible` package from npm once; after that it runs offline.
+If you also keep a global OpenCode config in `~/.config/opencode/opencode.json`,
+OpenCode still reads it underneath the localcode one; the localcode settings above
+take precedence where both set the same key.
 
 ## Verify (any time)
 
@@ -95,9 +121,13 @@ firewall such as LuLu or Little Snitch after the first run.
   content filter, abuse monitoring or usage policy enforcement — you are the operator.
 - **Built into the tool (OpenCode):** permissions. Edits and commands need approval,
   web access is denied, and `external_directory: ask` makes it ask before touching files
-  outside the project folder.
+  outside the project folder. The read tool is denied for common secret files: `.env`
+  and `.env.*` (not `.env.example`), `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.kdbx`,
+  SSH keys, and anything under `.ssh`, `.aws` or `.gnupg`. This is a seatbelt, not a
+  sandbox: `grep` can still surface matching lines, and a shell command you approve can
+  read anything.
 - **Built into the setup:** network isolation (localhost only, cloud off).
-- **Not provided:** secret scanning, audit logging, sandboxing. Don't point it at folders
+- **Not provided:** audit logging, sandboxing, scanning of file contents for secrets. Don't point it at folders
   with credentials you wouldn't want an over-eager agent to read, and use the plan agent
   when you only want answers.
 
@@ -108,15 +138,34 @@ launchctl kickstart -k gui/$(id -u)/com.local.ollama     # restart
 launchctl bootout gui/$(id -u)/com.local.ollama          # stop (until next login)
 ```
 
-Uninstall: stop it, then delete `~/Library/LaunchAgents/com.local.ollama.plist`,
-`~/.local/ollama`, `~/.local/bin/{ollama,opencode,localcode}`, `~/.ollama` (models),
-and `~/.config/opencode`.
+Uninstall: `./install-macos.sh --uninstall`. It lists what it will remove and asks
+first. It stops the service and deletes the plist, `~/.local/ollama`,
+`~/.local/bin/{ollama,opencode,localcode}`, `~/.config/localcode` and the logs. It keeps
+the downloaded models (`~/.ollama`, which another Ollama install may share; delete it
+yourself with `rm -rf ~/.ollama`) and OpenCode's global config (`~/.config/opencode`).
+Installs made before the config moved wrote `~/.config/opencode/opencode.json`; delete
+that file by hand if you no longer want it.
+
+## Updating the pinned versions
+
+```bash
+./update-pins.sh                 # latest Ollama + OpenCode, current model digests
+./update-pins.sh --models-only   # only re-pin the model digests
+git diff install-macos.sh        # review, then run ./install-macos.sh --check
+```
+
+It only rewrites the pin block at the top of `install-macos.sh`. Read the release
+notes before committing, test an install on one Mac, and add a `CHANGELOG.md` entry.
 
 ## Troubleshooting
 
 - **`localcode` says Ollama isn't running** → `tail ~/Library/Logs/ollama/server.log`.
-- **Very slow / Mac swapping** → use a smaller model, or lower `OLLAMA_CONTEXT_LENGTH`
-  in the plist, then restart.
+- **Very slow / Mac swapping** → use a smaller model, lower `OLLAMA_CONTEXT_LENGTH`
+  or `OLLAMA_KEEP_ALIVE` in the plist, then restart.
+- **Install stops with "not the pinned build"** → the model tag was updated upstream.
+  Run `./update-pins.sh --models-only`, review the diff, and re-run the installer.
+- **A project's `opencode.json` or `.opencode/` settings are ignored** → by design;
+  run `LOCALCODE_PROJECT_CONFIG=1 localcode` if you trust that project.
 - **Model doesn't call tools / loops** → small models do this; try `/new`, a clearer
   prompt, or a bigger model.
 - **"permission requested: external_directory (/…)"** for a file that's in your project →

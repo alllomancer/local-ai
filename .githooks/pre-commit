@@ -1,0 +1,17 @@
+#!/bin/sh
+# Local pre-commit checks. Enable once per clone:  git config core.hooksPath .githooks
+# CI runs the same checks, so a missing tool only skips the check here.
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+
+if command -v shellcheck >/dev/null 2>&1; then
+  shellcheck install-macos.sh update-pins.sh localcode .githooks/pre-commit
+else
+  echo "pre-commit: shellcheck not installed, skipping (CI will run it)" >&2
+fi
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner .
+else
+  echo "pre-commit: gitleaks not installed, skipping secret scan (CI will run it)" >&2
+fi
