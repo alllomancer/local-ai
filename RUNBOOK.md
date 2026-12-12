@@ -113,6 +113,51 @@ request slot (`OLLAMA_NUM_PARALLEL=2`) was tested and made no difference, so it 
 - `Tab` switches between **build** (can change things) and **plan** (read-only) agents.
 - `/models` switches model, `/new` starts a fresh session, `/undo` reverts the last change.
 - `localcode run "explain src/main.py"` runs one prompt without the UI.
+- `localcode review` runs a **read-only code review** of your uncommitted changes (add text to
+  steer it: `localcode review the auth changes on this branch`). It uses the `review` agent
+  (low-temperature `precise` model variant, cannot edit) and the `code-review` skill: findings with file, line, the
+  failing input and a fix, then a verdict. Edit `~/.config/localcode/skills/code-review/SKILL.md`
+  to change what it checks. In the UI, pick the `review` agent with `Tab`.
+- `/verify` (in the UI) runs a second, read-only pass that checks the last answer's claims against
+  the files and command output, and marks each `verified`, `wrong` or `could not check`.
+  `localcode ask "question"` does both in one go: answer, then verification. It doubles the
+  time, so it is opt-in. The same model checks its own work, so the check is only as good as
+  the evidence it reads; it is strongest on file contents and weakest on reasoning.
+- `localcode doctor` checks the setup without changing it: Ollama is local-only, the model
+  supports tools and is on the GPU, OpenCode's context limit matches Ollama's, the KV cache
+  setting, the installed agents and skill, and that the running OpenCode is the pinned one.
+- `bench/bench.py` runs six small Python fix-and-implement tasks through `localcode run` and
+  appends pass/fail, time and tool versions to `bench/results.jsonl` (not committed). Run it
+  before and after changing a pin or a setting; `--repeat 3` smooths out luck. It lets the
+  agent edit and run `python3`/`git` in throwaway folders without asking, so use it on your
+  own machine. `bench/bench.py --selftest` checks the tasks without the model. Results and next steps
+  are logged in `bench/BENCHMARKS.md`.
+- Every plain `localcode` asks **what field are we working on today** (coding, interview
+  questions, code review, something else) and starts with the matching agent and an opening
+  prompt that names the skill to use. Skills live in `~/.config/localcode/skills/`:
+  `code-review`, `debugging`, `interview-questions`; OpenCode loads one when its
+  description matches the task. `LOCALCODE_FIELD=interview localcode` answers in advance;
+  any argument (`-c`, `run`, `mini`) skips the question. Add a field by adding an agent in
+  `config/agent/`, a skill in `config/skills/`, and a line in the `case` in `localcode`.
+- `@web <url> <question>` reads one page through the locked-down web agent: you approve each
+  URL, it cannot read your files or run commands, and what it returns is treated as untrusted
+  (it quotes any text aimed at tricking an AI). Its rules are prompts a local model follows,
+  not a hard wall: the hard limits are the tool restrictions and the per-URL approval, so read
+  the URL before approving. Fetching leaves this Mac, so it is outside the local-only promise
+  for that one request.
+- Subagents, called with `@name` or delegated to by the main agent. Each runs in its own
+  context and returns a short result, which keeps long output out of the 64K window:
+  `@tests` runs the project's test command and reports only the failures (every command
+  still asks); `@skim` summarises a big file, log or diff and says what it did and did not
+  read; `/tests [command]` and `/skim <question about a file or log>` force those two to run as subagents
+  (a plain `@mention` was not enough for the local model to delegate); they work in the
+  interactive UI, not in `localcode run`. `@second-opinion` has a *different model* check a claim, diff or plan. It is
+  installed only if you set `SECOND_MODEL` (e.g. `SECOND_MODEL=qwen3-coder:30b
+  ./install-macos.sh`), an extra download that is not digest-pinned. Two big models in memory
+  at once is tight on 48 GB, so Ollama may swap them and the first call can take a while.
+- `localcode -c` continues the last session; `localcode mini` opens OpenCode's small interface.
+- Read-only `git status/diff/log/show`, `ls` and `pwd` run without asking; every other
+  command still asks. If Ollama is stopped, `localcode` starts it.
 
 ## What keeps it local
 
@@ -122,9 +167,10 @@ request slot (`OLLAMA_NUM_PARALLEL=2`) was tested and made no difference, so it 
 | Ollama cloud models and web search off | `~/.ollama/server.json` + `OLLAMA_NO_CLOUD=1` |
 | OpenCode can only use the local Ollama provider | `enabled_providers` in `~/.config/localcode/opencode.json` |
 | A project's own `opencode.json` can't re-enable cloud providers or loosen permissions | `OPENCODE_DISABLE_PROJECT_CONFIG=1` in `localcode`. This also skips the project's `.opencode/` folder and `AGENTS.md`; `LOCALCODE_PROJECT_CONFIG=1 localcode` opts back in for a project you trust |
+| OpenCode runs as a private `--standalone` server with its own data folders (`~/.local/share/localcode`), not through another install's background service | `--standalone` and `XDG_*_HOME` in `localcode` |
 | `localcode` runs the pinned OpenCode, not another copy on `PATH` | `~/.local/bin/opencode` is preferred in `localcode` |
 | Session sharing off | `"share": "disabled"` |
-| Web fetch and web search tools blocked | `permission.webfetch/websearch: deny`, `"websearch": false` |
+| Web search blocked; web fetch blocked everywhere except the `@web` agent, which has no file, shell or skill access and asks before every URL | `permission.webfetch/websearch: deny`, `"websearch": false`; `config/agent/web.md` |
 | No update checks, model-catalogue fetch or language-server downloads | env vars in `localcode` |
 | OpenCode's own server binds `127.0.0.1` | OpenCode default |
 
@@ -132,9 +178,12 @@ request slot (`OLLAMA_NUM_PARALLEL=2`) was tested and made no difference, so it 
 (e.g. `curl`, `pip install`) — that's why every command needs your approval. Read what
 it proposes before approving. On first run, OpenCode fetches the small
 `@ai-sdk/openai-compatible` package from npm once; after that it runs offline.
-If you also keep a global OpenCode config in `~/.config/opencode/opencode.json`,
-OpenCode still reads it underneath the localcode one; the localcode settings above
-take precedence where both set the same key.
+`localcode` points OpenCode at `~/.config/localcode` (`OPENCODE_CONFIG_DIR`), so a global
+config in `~/.config/opencode` is not read. A skill you add is a text file and sends nothing,
+but a skill or plugin that *installs* via `curl | bash`, bundles scripts, or phones home
+(telemetry) is outside this promise: read it first. New skills ask before they load
+(a `skill` permission rule); the ones shipped here are pre-approved. OpenCode also lists
+skills found in `~/.agents/skills` (for example Qodo's); they ask before loading too.
 
 ## Verify (any time)
 

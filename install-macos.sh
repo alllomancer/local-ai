@@ -16,6 +16,8 @@
 # Overrides (environment):
 #   MODEL=qwen3:14b      model to install (also set MODEL_GB, CTX; MODEL_DIGEST to pin it)
 #   KEEP_ALIVE=5m        how long the model stays in memory after use (default 30m)
+#   SECOND_MODEL=qwen3-coder:30b   optional second model for the @second-opinion agent (extra download,
+#                        not digest-pinned; without it that agent is not installed)
 #   KV_CACHE=q8_0        halve the context's memory for ~8% slower replies (default f16)
 #
 # No Homebrew, Node or admin password needed. Every binary download is checked
@@ -24,11 +26,11 @@
 set -euo pipefail
 
 # --- pins (rewritten by update-pins.sh) ---
-OLLAMA_VERSION="v0.40.17"
-OLLAMA_SHA256="4b9db20d077c5a1e52fb4a6f2e6791f76ae945fd07c9b1a5647c82e927826653"
-OPENCODE_VERSION="v1.19.5"
-OPENCODE_SHA256_ARM64="c1c9e62521192192ef4c3ed1355ada2144055bddb61682217e997b03c55203c1"
-OPENCODE_SHA256_X64="b0212efa6db347187225a17fa3a31c6b261bf4c9f1589a290b0ca902d720d250"
+OLLAMA_VERSION="v0.40.22"
+OLLAMA_SHA256="52d17a0e4611b998c30aab437361a93503e0a9d0c9dc89e8f7eec21794aaa042"
+OPENCODE_VERSION="v2.5.1"
+OPENCODE_SHA256_ARM64="f24bb17c7176a9064827b5098d953583aed4df89b01432ae99abfe3e6068e5ca"
+OPENCODE_SHA256_X64="efc0f085c91830c1de26c9022b1e0f4e620695a66f0ff4dc6070afa0236d14a2"
 DIGEST_QWEN3_4B="359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"
 DIGEST_QWEN3_8B="500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41"
 DIGEST_QWEN3_14B="bdbd181c33f2ed1b31c972991882db3cf4d192569092138a7d29e973cd9debe8"
@@ -132,6 +134,7 @@ else
   MODEL="qwen3:4b";        MODEL_GB=3;  CTX=8192;  MODEL_DIGEST=$DIGEST_QWEN3_4B;        TIER="under 16 GB"
 fi
 KEEP_ALIVE="${KEEP_ALIVE:-30m}"
+SECOND_MODEL="${SECOND_MODEL:-}"
 # f16 measured ~8% faster than q8_0 on generation; q8_0 saves ~3 GB at 64K context.
 KV_CACHE="${KV_CACHE:-f16}"
 
@@ -139,6 +142,7 @@ KV_CACHE="${KV_CACHE:-f16}"
 [[ "$MODEL" =~ ^[A-Za-z0-9._/:-]+$ ]]    || die "MODEL '$MODEL' has unexpected characters (allowed: letters, digits, . _ / : -)."
 [[ "$CTX" =~ ^[0-9]+$ ]]                 || die "CTX must be a number of tokens, got '$CTX'."
 [[ "$MODEL_GB" =~ ^[0-9]+$ ]]            || die "MODEL_GB must be a whole number of GB, got '$MODEL_GB'."
+[[ "$SECOND_MODEL" =~ ^([A-Za-z0-9._/:-]+)?$ ]] || die "SECOND_MODEL has unexpected characters (allowed: letters, digits, . _ / : -)."
 [[ "$KEEP_ALIVE" =~ ^(-1|[0-9]+[smh])$ ]] || die "KEEP_ALIVE must look like 5m, 30m, 2h or -1, got '$KEEP_ALIVE'."
 [[ "$KV_CACHE" =~ ^(f16|q8_0|q4_0)$ ]]    || die "KV_CACHE must be f16, q8_0 or q4_0, got '$KV_CACHE'."
 [[ "$MODEL_DIGEST" =~ ^([0-9a-f]{64})?$ ]] || die "MODEL_DIGEST must be a 64-character SHA-256."
@@ -164,23 +168,27 @@ say "Plan"
 cat <<EOF
   Tier         $TIER
   Model        $MODEL  (~${MODEL_GB} GB download, $([ -n "$MODEL_DIGEST" ] && echo "digest pinned" || echo "digest NOT pinned"))
+  Second model ${SECOND_MODEL:-none (the @second-opinion agent will not be installed)}
   Context      $CTX tokens (replies up to $OUT_TOKENS), kept in memory $KEEP_ALIVE after use
   Expected     $SPEED
   Installs     Ollama $OLLAMA_VERSION  -> ~/.local/ollama  (login service, 127.0.0.1 only, cloud off)
                OpenCode $OPENCODE_VERSION -> ~/.local/bin/opencode (+ localcode launcher)
-               Config   -> ~/.config/localcode/opencode.json (OpenCode's global config is not touched)
+               Config   -> ~/.config/localcode/ (opencode.json, review agent, code-review skill; OpenCode's global config is not touched)
 EOF
 
 # --- blockers and warnings ---
 [ "$MACOS_MAJOR" -ge 14 ] || die "macOS 14 (Sonoma) or newer required; this Mac has $MACOS."
 [ "$FREE_GB" -ge "$NEED_GB" ] || die "Need ~${NEED_GB} GB free disk, only ${FREE_GB} GB available."
 [ -f "$HERE/opencode.json" ] && [ -f "$HERE/localcode" ] \
-  || die "Run this from the local-ai folder (opencode.json and localcode must sit next to it)."
+  && [ -d "$HERE/config" ] \
+  || die "Run this from the local-ai folder (opencode.json, localcode and config/ must sit next to it)."
 
 # Render the config now, so --check also proves the template is sound.
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
 sed -e "s#__MODEL__#$MODEL#g" -e "s#\"__CTX__\"#$CTX#g" -e "s#\"__OUTPUT__\"#$OUT_TOKENS#g" \
   "$HERE/opencode.json" > "$WORK/opencode.json"
+if [ -n "$SECOND_MODEL" ]; then sed -i '' "s#__SECOND__#$SECOND_MODEL#g" "$WORK/opencode.json"
+else plutil -remove providers.ollama.models.__SECOND__ "$WORK/opencode.json"; fi   # no second model: drop its entry
 if grep -q '__[A-Z]*__' "$WORK/opencode.json"; then die "opencode.json has a placeholder this script doesn't fill."; fi
 plutil -convert xml1 -o /dev/null "$WORK/opencode.json" 2>/dev/null || die "Rendered opencode.json is not valid JSON."
 
@@ -263,6 +271,11 @@ The tag was probably updated upstream. Review and re-pin with ./update-pins.sh,
 or remove it with: ollama rm $MODEL"
 fi
 
+if [ -n "$SECOND_MODEL" ]; then
+  say "Downloading second model $SECOND_MODEL for @second-opinion (not digest-pinned)"
+  "$BIN/ollama" pull "$SECOND_MODEL"
+fi
+
 # =====================================================================
 # 5. OpenCode
 # =====================================================================
@@ -279,6 +292,12 @@ xattr -d com.apple.quarantine "$BIN/opencode" 2>/dev/null || true
 if [ -f "$CFG" ]; then cp "$CFG" "$CFG.bak"; fi   # one backup, replaced on each run
 install -m 644 "$WORK/opencode.json" "$CFG"
 install -m 755 "$HERE/localcode" "$BIN/localcode"
+# Agents, the code-review skill, global rules and TUI settings (read via OPENCODE_CONFIG_DIR in localcode).
+cp -R "$HERE/config/." "$CFG_DIR/"
+sed -i '' "s#__MODEL__#$MODEL#g" "$CFG_DIR"/agent/*.md   # agents pick the installed model (and its sampling variant)
+if [ -n "$SECOND_MODEL" ]; then sed -i '' "s#__SECOND__#$SECOND_MODEL#g" "$CFG_DIR/agent/second-opinion.md"
+else rm -f "$CFG_DIR/agent/second-opinion.md"; fi   # that agent needs the second model
+echo "$OPENCODE_VERSION" > "$CFG_DIR/opencode.version"   # localcode warns if the running OpenCode differs
 
 case ":$PATH:" in *":$BIN:"*) ;; *)
   # shellcheck disable=SC2016  # the literal $HOME/$PATH belong in .zshrc

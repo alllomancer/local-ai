@@ -1,50 +1,285 @@
 {
   "$schema": "https://opencode.ai/config.json",
   "model": "ollama/__MODEL__",
-  "small_model": "ollama/__MODEL__",
-  "enabled_providers": ["ollama"],
-  "provider": {
+  "update": "disable",
+  "share": "disabled",
+  "websearch": false,
+  "tool_output": {
+    "max_lines": 600,
+    "max_bytes": 24576
+  },
+  "compaction": {
+    "background": false
+  },
+  "agents": {
+    "title": {
+      "model": "ollama/__MODEL__"
+    }
+  },
+  "providers": {
     "ollama": {
-      "npm": "@ai-sdk/openai-compatible",
       "name": "Ollama (local)",
-      "options": { "baseURL": "http://127.0.0.1:11434/v1" },
+      "package": "aisdk:@ai-sdk/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
       "models": {
         "__MODEL__": {
           "name": "__MODEL__ (local)",
-          "tool_call": true,
-          "limit": { "context": "__CTX__", "output": "__OUTPUT__" }
+          "capabilities": {
+            "tools": true
+          },
+          "limit": {
+            "context": "__CTX__",
+            "output": "__OUTPUT__"
+          },
+          "variants": [
+            {
+              "id": "precise",
+              "body": {
+                "temperature": 0.1
+              }
+            },
+            {
+              "id": "coach",
+              "body": {
+                "temperature": 0.4
+              }
+            }
+          ]
+        },
+        "__SECOND__": {
+          "name": "__SECOND__ (local, second opinion)",
+          "capabilities": {
+            "tools": true
+          },
+          "limit": {
+            "context": "__CTX__",
+            "output": 4096
+          },
+          "variants": [
+            {
+              "id": "precise",
+              "body": {
+                "temperature": 0.1
+              }
+            }
+          ]
         }
       }
     }
   },
-  "share": "disabled",
-  "autoupdate": false,
-  "websearch": false,
-  "permission": {
-    "read": {
-      "*": "allow",
-      "*.env": "deny",
-      "*.env.*": "deny",
-      "*.pem": "deny",
-      "*.key": "deny",
-      "*.p12": "deny",
-      "*.pfx": "deny",
-      "*.kdbx": "deny",
-      "*id_rsa*": "deny",
-      "*id_ed25519*": "deny",
-      "*.ssh/*": "deny",
-      "*.aws/*": "deny",
-      "*.gnupg/*": "deny",
-      "*.netrc": "deny",
-      "*.env.example": "allow"
+  "policies": [
+    {
+      "action": "provider.use",
+      "resource": "*",
+      "effect": "deny"
     },
-    "glob": "allow",
-    "grep": "allow",
-    "list": "allow",
-    "edit": "ask",
-    "bash": "ask",
-    "external_directory": "ask",
-    "webfetch": "deny",
-    "websearch": "deny"
+    {
+      "action": "provider.use",
+      "resource": "ollama",
+      "effect": "allow"
+    }
+  ],
+  "permissions": [
+    {
+      "action": "read",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.pem",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.key",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.p12",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.pfx",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.kdbx",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*id_rsa*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*id_ed25519*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.ssh/*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.aws/*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.gnupg/*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.netrc",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "skill",
+      "resource": "code-review",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "debugging",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "interview-questions",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "handoff",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "grill-me",
+      "effect": "allow"
+    },
+    {
+      "action": "glob",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "grep",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "list",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "git status*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git diff*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git log*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git show*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git branch",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "ls*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "pwd",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "ask"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "deny"
+    }
+  ],
+  "commands": {
+    "verify": {
+      "description": "Check the previous answer's claims against the files and command output",
+      "agent": "verify",
+      "template": "Verify your previous answer. Check every concrete claim against the actual files or command output. $ARGUMENTS"
+    },
+    "tests": {
+      "description": "Run the project's tests in a subagent and report only the failures",
+      "agent": "tests",
+      "subagent": true,
+      "template": "Run this project's tests and report only the failures. $ARGUMENTS"
+    },
+    "skim": {
+      "description": "Summarise a large file, log or diff in a subagent, keeping the bulk out of this conversation",
+      "agent": "skim",
+      "subagent": true,
+      "template": "Read and summarise, answering this question briefly: $ARGUMENTS"
+    }
   }
 }

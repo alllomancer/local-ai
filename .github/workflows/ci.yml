@@ -26,9 +26,11 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck install-macos.sh update-pins.sh localcode .githooks/pre-commit
-      - name: opencode.json is valid JSON
-        run: jq -e . opencode.json > /dev/null
+        run: shellcheck install-macos.sh update-pins.sh localcode config/doctor.sh .githooks/pre-commit
+      - name: JSON configs are valid
+        run: jq -e . opencode.json config/xdg/opencode/cli.json > /dev/null
+      - name: Benchmark tasks are sound (fail before, pass with the reference solution)
+        run: python3 bench/bench.py --selftest
       - name: Secret scan (gitleaks)
         run: |
           curl -fsSL -o /tmp/gitleaks.tgz \

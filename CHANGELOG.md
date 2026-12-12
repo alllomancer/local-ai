@@ -1,5 +1,81 @@
 # Changelog
 
+## 2026-12-12 (performance settings)
+
+### Changed
+- Ollama pin raised from v0.40.17 to v0.40.22. Checksum is the SHA-256 GitHub reports for the
+  asset. Release notes since v0.40.17: v0.40.22 pages inactive MLX conversations to disk
+  (less prompt reprocessing after a model unload or restart; it can use up to 10% of the
+  disk, see Ollama's FAQ), v0.40.20 changed the OpenAI-compatible endpoints that OpenCode
+  uses. Not yet installed or re-benchmarked on this Mac: after installing, run
+  `localcode doctor` and `bench/bench.py`.
+- Subagents and the review/verify agents have a `steps` limit (4 to 12) so a looping agent
+  stops instead of running for many minutes.
+- `tool_output` capped at 600 lines / 24 KB per tool result to keep long logs out of the 64K
+  context. These numbers are a first guess; the OpenCode docs state no default.
+- `compaction.background` off: summaries are written when due, not in parallel with your
+  work on the single model slot.
+
+## 2026-12-12 (subagents)
+
+### Added
+- `@tests` (runs the tests, reports only failures), `@skim` (read-only summariser for large
+  files, logs and diffs) and `@second-opinion` (independent check by a different model).
+- `SECOND_MODEL` installer option for `@second-opinion`; without it the agent and the second
+  model entry are left out. `localcode doctor` checks the three agents and the second model.
+- `AGENTS.md` tells the main agent when to delegate to them. `/tests` and `/skim` commands run
+  those two as forced subagents; a rule bans hiding test errors after a trial in which the
+  agent reported failing tests as passing.
+
+## 2026-12-01 (UI and review)
+
+### Added
+- `localcode review`: read-only reviewer agent (`config/agent/review.md`, low-temperature
+  model variant, edits denied) driven by a `code-review` skill (`config/skills/code-review/SKILL.md`).
+- `config/` folder installed to `~/.config/localcode/`: review agent and skill, global
+  `AGENTS.md` rules, and `cli.json` (UI theme, follows the terminal's colours).
+- `localcode` starts Ollama if it is stopped, prints a one-line banner, and passes
+  `-c` / `mini` through to OpenCode.
+
+- `verify` agent (`config/agent/verify.md`), `/verify` command and `localcode ask`: a second
+  read-only pass that checks the answer's claims against files and command output.
+
+- Session start asks which field you are working in (coding, interview questions, code
+  review, other) and opens with the matching agent. New `interview` agent and
+  `interview-questions` and `debugging` skills.
+- `handoff` and `grill-me` skills (written here, inspired by Matt Pocock's skills; the upstream
+  `grill-me` is a stub that calls a skill we have not read). Skills not on the list in
+  `opencode.json` now ask before loading. `AGENTS.md` gains a never-claim-done-unverified rule.
+- `@web` agent: the only way to fetch a web page. Read-only tools, per-URL approval, refuses
+  private/internal addresses and credentials in URLs, quotes injection attempts; the main
+  agents treat its output as untrusted. `localcode doctor` checks the fetch controls.
+- `localcode doctor` (`config/doctor.sh`): read-only health check of the setup.
+- `bench/bench.py`: six-task benchmark that records results with model and tool versions;
+  its self-test runs in CI.
+
+### Changed
+- OpenCode pin raised from v1.19.5 to v2.5.1 (latest release), a major-version jump. Checksums
+  are the SHA-256 digests GitHub reports for the release assets. Everything below was
+  adapted to v2 and checked with `opencode debug config` / `debug agents` and a real
+  `localcode review` run on v2.5.1; the benchmark figures in RUNBOOK.md were measured on v1.19.5.
+- `opencode.json` and the agent files are now written in v2's native format (`providers`,
+  ordered `permissions`/`policies`, `agents`, `commands`; `shell` instead of `bash`). The
+  resolved permissions are identical to what v2 produced by migrating the old files.
+- Agent `temperature` is not a v2 setting. The agents now use model variants instead:
+  `precise` (0.1: review, verify, web) and `coach` (0.4: interview), defined under
+  `providers.ollama.models`. Whether Ollama honours them is unverified (see bench/BENCHMARKS.md).
+- `localcode` runs OpenCode with `--standalone`: v2 otherwise talks to a shared background
+  service that ignores this setup's config and data folders. Own data, cache and state
+  folders (`~/.local/share/localcode`) keep it apart from other OpenCode installs; v1 and v2
+  databases are not compatible.
+- The field menu selects the agent with `default_agent` (v2 has no `--agent` flag on the UI).
+- UI settings moved from `tui.json` to `cli.json`, read through `XDG_CONFIG_HOME`.
+- `localcode` sets `OPENCODE_CONFIG_DIR` to `~/.config/localcode`, so a global
+  `~/.config/opencode` setup is no longer mixed in.
+- `localcode` warns when it falls back to a non-pinned OpenCode or when the running version
+  differs from the pinned one (the installer records it in `~/.config/localcode/opencode.version`).
+- Read-only `git status/diff/log/show`, `ls` and `pwd` no longer ask for approval.
+
 ## 2026-11-27 (model)
 
 ### Changed

@@ -8,6 +8,16 @@ export OPENCODE_DISABLE_CLAUDE_CODE=1    # don't read Claude Code's config/skill
 
 # The local-only config written by install-macos.sh.
 export OPENCODE_CONFIG="${LOCALCODE_CONFIG:-$HOME/.config/localcode/opencode.json}"
+# Agents, skills, AGENTS.md and tui.json are read from the same folder, so this setup
+# never mixes with a global OpenCode install in ~/.config/opencode.
+OPENCODE_CONFIG_DIR=$(dirname "$OPENCODE_CONFIG"); export OPENCODE_CONFIG_DIR
+# Own data, cache and state folders. The database format differs between OpenCode versions,
+# so sharing ~/.local/share/opencode with another install (e.g. Homebrew's) breaks both.
+export XDG_DATA_HOME="${LOCALCODE_HOME:-$HOME/.local/share/localcode}/data"
+export XDG_CACHE_HOME="${LOCALCODE_HOME:-$HOME/.local/share/localcode}/cache"
+export XDG_STATE_HOME="${LOCALCODE_HOME:-$HOME/.local/share/localcode}/state"
+# OpenCode v2 reads its UI settings (theme, keybinds) from $XDG_CONFIG_HOME/opencode/cli.json.
+XDG_CONFIG_HOME="$(dirname "$OPENCODE_CONFIG")/xdg"; export XDG_CONFIG_HOME
 if [ ! -f "$OPENCODE_CONFIG" ]; then
   echo "Missing $OPENCODE_CONFIG. Run install-macos.sh first." >&2
   exit 1
@@ -19,9 +29,13 @@ fi
 # projects you trust.
 [ "${LOCALCODE_PROJECT_CONFIG:-0}" = 1 ] || export OPENCODE_DISABLE_PROJECT_CONFIG=1
 
-if ! curl -s --max-time 2 http://127.0.0.1:11434/api/version >/dev/null; then
-  echo "Ollama isn't running on 127.0.0.1:11434. Start it first (see RUNBOOK.md)." >&2
-  exit 1
+up() { curl -s --max-time 2 http://127.0.0.1:11434/api/version >/dev/null; }
+if ! up; then
+  # The installer's login service; start it instead of making the user do it.
+  echo "Ollama isn't running; starting it..." >&2
+  launchctl kickstart "gui/$(id -u)/com.local.ollama" 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do up && break; sleep 1; done
+  up || { echo "Ollama still isn't running on 127.0.0.1:11434. See RUNBOOK.md (Troubleshooting)." >&2; exit 1; }
 fi
 
 # Start loading the model now, so it is ready by the time the first prompt is typed.
@@ -31,7 +45,60 @@ if [ -n "$MODEL" ]; then
     http://127.0.0.1:11434/api/generate >/dev/null 2>&1 &
 fi
 
+if [ "${1:-}" = doctor ]; then exec sh "$OPENCODE_CONFIG_DIR/doctor.sh"; fi
+
+# One line saying what you are talking to, before the full-screen UI takes over.
+if [ -t 1 ] && [ $# -eq 0 ]; then
+  printf 'localcode: %s, local only. Edits and commands ask first. /models switches model, Tab switches build/plan.\n' "${MODEL:-model}" >&2
+fi
+
 # Prefer the pinned copy the installer put here over any other opencode on PATH.
 OC="$HOME/.local/bin/opencode"
-[ -x "$OC" ] || OC=opencode
-exec "$OC" "$@"
+if [ ! -x "$OC" ]; then
+  OC=opencode
+  echo "localcode: pinned OpenCode not found at ~/.local/bin/opencode; using $(command -v opencode || echo none) instead." >&2
+fi
+# The installer records the version it tested against; warn if what runs differs.
+PIN_FILE="$OPENCODE_CONFIG_DIR/opencode.version"
+if [ -f "$PIN_FILE" ]; then
+  WANT=$(cat "$PIN_FILE"); GOT=v$("$OC" --version 2>/dev/null | sed -n 's/[^0-9]*\([0-9][0-9.]*\).*/\1/p' | head -1)
+  [ "$GOT" = "$WANT" ] || echo "localcode: running OpenCode $GOT but this setup is pinned to $WANT; agents, skills and config may not load. Re-run install-macos.sh." >&2
+fi
+# OpenCode v2 normally talks to a shared background service that ignores this script's
+# settings (config folder, data folders) and may belong to another install. --standalone
+# runs a private server for this session instead (used on every call below).
+
+# localcode review [what to review]  -> read-only reviewer agent with the code-review skill.
+# Anything else is passed to OpenCode as is (-c continues the last session, mini = small UI).
+if [ "${1:-}" = review ]; then
+  shift
+  exec "$OC" --standalone run --agent review "${*:-Review my uncommitted changes.}"
+fi
+# localcode ask "question"  -> answers, then a second read-only pass checks the answer's claims.
+if [ "${1:-}" = ask ]; then
+  shift
+  "$OC" --standalone run "$*" || exit $?
+  exec "$OC" --standalone run --continue --agent verify "Verify your previous answer. Check every concrete claim against the actual files or command output."
+fi
+# Ask what we are working on, so the session starts with the right agent and skills.
+# Skipped when you pass arguments (-c, run, mini...), when not in a terminal, or when
+# LOCALCODE_FIELD is set (coding | interview | review | other) to answer in advance.
+FIELD="${LOCALCODE_FIELD:-}"
+if [ $# -eq 0 ] && [ -z "$FIELD" ] && [ -t 0 ] && [ -t 1 ]; then
+  printf '\nWhat field are we working on today?\n  1) Coding\n  2) Interview questions\n  3) Code review\n  4) Something else\n> ' >&2
+  read -r ANS || ANS=
+  case "$ANS" in 2|[iI]*) FIELD=interview ;; 3|[rR]*) FIELD=review ;; 4|[sSoO]*) FIELD=other ;; *) FIELD=coding ;; esac
+fi
+case "$FIELD" in
+  coding)    AGENT=build;     OPENER="Today's field: coding. Use the debugging skill when something fails. Ask me what we are building or fixing." ;;
+  interview) AGENT=interview; OPENER="Today's field: interview preparation. Use the interview-questions skill. Ask me for the role and level." ;;
+  review)    AGENT=review;    OPENER="Today's field: code review. Use the code-review skill. Ask me what to review, or review my uncommitted changes." ;;
+  *)         AGENT= ;         OPENER= ;;
+esac
+if [ $# -eq 0 ] && [ -n "$AGENT" ]; then
+  # v2 has no --agent flag on the interactive UI; select the agent through config instead.
+  OPENCODE_CONFIG_CONTENT=$(printf '{"default_agent":"%s"}' "$AGENT"); export OPENCODE_CONFIG_CONTENT
+  set -- --prompt "$OPENER"
+fi
+
+exec "$OC" --standalone "$@"
