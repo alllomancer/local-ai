@@ -36,7 +36,7 @@ esac
 [ -f "$DIR/agent/review.md" ] && [ -f "$DIR/agent/verify.md" ] && ok "review and verify agents installed" || warn "agents missing in $DIR/agent"
 if tr -d ' \n' < "$CFG" 2>/dev/null | grep -q '"action":"webfetch","resource":"\*","effect":"deny"'; then ok "web fetch denied for everything except the @web agent"; else fail "webfetch is not denied in $CFG"; fi
 tr '\n' ' ' < "$DIR/agent/web.md" 2>/dev/null | grep -q 'action: webfetch *resource: "\*" *effect: ask' && ok "@web agent asks before every fetch" || warn "@web agent missing or not set to ask"
-for a in tests skim; do [ -f "$DIR/agent/$a.md" ] && ok "@$a agent installed" || warn "@$a agent missing"; done
+for a in tests skim find websearch; do [ -f "$DIR/agent/$a.md" ] && ok "@$a agent installed" || warn "@$a agent missing"; done
 if [ -f "$DIR/agent/second-opinion.md" ]; then
   SECOND=$(sed -n 's#^model: ollama/\(.*\)\#.*#\1#p' "$DIR/agent/second-opinion.md" | head -1)
   if curl -s --max-time 3 "$URL/api/tags" | grep -q "\"name\":\"$SECOND\""; then ok "@second-opinion uses $SECOND (installed)"
@@ -47,6 +47,8 @@ if [ -f "$DIR/embed.model" ]; then
   if curl -s --max-time 3 "$URL/api/tags" | grep -q "\"name\":\"$EMB"; then ok "localcode search uses $EMB (installed)"
   else warn "localcode search is keyword-only: $EMB is not installed (ollama pull $EMB)"; fi
 else echo "  --    localcode search: no embedding model configured (keyword-only)"; fi
+if security find-generic-password -s localcode-brave >/dev/null 2>&1 || [ -n "${BRAVE_API_KEY:-}" ]; then ok "@websearch: Brave API key stored"
+else echo "  --    @websearch: no Brave API key (optional; run: localcode websearch --set-key)"; fi
 [ -f "$DIR/skills/code-review/SKILL.md" ] && ok "code-review skill installed" || warn "skill missing in $DIR/skills"
 
 echo "Model"

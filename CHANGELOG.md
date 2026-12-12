@@ -9,6 +9,16 @@
   read (`.env`, keys, `*.tfvars`...) and anything in `.gitignore` are never indexed. Works with
   keywords alone until the embedding model is pulled. The agent may run `localcode search`
   without asking, and `AGENTS.md` tells it to use it before grepping widely.
+- `@websearch` subagent and `localcode websearch "query"`: web search through the Brave Search API.
+  Every search asks first and shows the exact query. The only command the agent can run is
+  `localcode websearch`, which talks to api.search.brave.com only, reads the key from the macOS
+  Keychain (`localcode websearch --set-key`, typed by you; no agent sees it), and refuses queries
+  that look like paths, e-mail addresses, keys, IPs, code or pasted text. Results come back as
+  titles, URLs and snippets, labelled untrusted; `@web` reads a chosen result. `/websearch` forces it.
+  Optional: without a key nothing changes and web search stays off.
+- `/find <question>` command forces `@find` to run as a subagent (the local model rarely delegates on its own).
+- `@find` subagent: runs `localcode search` (its only allowed command), opens the best matches and
+  returns confirmed `path:line` answers. The main agent is told to use it for "where is X" questions.
 - Installer: `EMBED_MODEL` (default `nomic-embed-text`, empty to skip); `localcode doctor` checks it.
 
 ## 2026-12-12 (performance settings)

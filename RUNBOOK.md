@@ -148,8 +148,8 @@ request slot (`OLLAMA_NUM_PARALLEL=2`) was tested and made no difference, so it 
 - Subagents, called with `@name` or delegated to by the main agent. Each runs in its own
   context and returns a short result, which keeps long output out of the 64K window:
   `@tests` runs the project's test command and reports only the failures (every command
-  still asks); `@skim` summarises a big file, log or diff and says what it did and did not
-  read; `/tests [command]` and `/skim <question about a file or log>` force those two to run as subagents
+  still asks); `@find` locates code with `localcode search` and confirms it by reading; `@skim` summarises a big file, log or diff and says what it did and did not
+  read; `/find <question>`, `/tests [command]` and `/skim <question about a file or log>` force these to run as subagents
   (a plain `@mention` was not enough for the local model to delegate); they work in the
   interactive UI, not in `localcode run`. `@second-opinion` has a *different model* check a claim, diff or plan. It is
   installed only if you set `SECOND_MODEL` (e.g. `SECOND_MODEL=qwen3-coder:30b
@@ -158,6 +158,16 @@ request slot (`OLLAMA_NUM_PARALLEL=2`) was tested and made no difference, so it 
 - `localcode -c` continues the last session; `localcode mini` opens OpenCode's small interface.
 - Read-only `git status/diff/log/show`, `ls` and `pwd` run without asking; every other
   command still asks. If Ollama is stopped, `localcode` starts it.
+
+### Web search (optional)
+
+Off until you add a Brave Search API key: create a free key at brave.com/search/api, then run
+`localcode websearch --set-key` yourself and paste it (it goes into the macOS Keychain; no
+agent ever sees it). After that, `@websearch <what to look up>` (or `/websearch`) runs one search
+and lists titles, URLs and snippets; you approve every search and see the exact query, which
+must be short and generic (paths, e-mail addresses, keys, IPs, code and pasted text are refused
+before anything is sent). To read a result, `@web <url> <question>`. Both treat web text as
+untrusted. Only the query leaves your machine, to api.search.brave.com.
 
 ### Code search
 
@@ -178,7 +188,7 @@ leads, not facts: the agent is told to open the file before relying on them.
 | OpenCode runs as a private `--standalone` server with its own data folders (`~/.local/share/localcode`), not through another install's background service | `--standalone` and `XDG_*_HOME` in `localcode` |
 | `localcode` runs the pinned OpenCode, not another copy on `PATH` | `~/.local/bin/opencode` is preferred in `localcode` |
 | Session sharing off | `"share": "disabled"` |
-| Web search blocked; web fetch blocked everywhere except the `@web` agent, which has no file, shell or skill access and asks before every URL | `permission.webfetch/websearch: deny`, `"websearch": false`; `config/agent/web.md` |
+| Web search blocked except through `@websearch` (needs your Brave key, asks before every query, generic queries only); web fetch blocked everywhere except the `@web` agent, which has no file, shell or skill access and asks before every URL | `permission.webfetch/websearch: deny`, `"websearch": false`; `config/agent/web.md` |
 | No update checks, model-catalogue fetch or language-server downloads | env vars in `localcode` |
 | OpenCode's own server binds `127.0.0.1` | OpenCode default |
 

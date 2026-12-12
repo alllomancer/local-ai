@@ -285,6 +285,18 @@
       "agent": "skim",
       "subagent": true,
       "template": "Read and summarise, answering this question briefly: $ARGUMENTS"
+    },
+    "find": {
+      "description": "Locate code in this repository with the local search, in a subagent that confirms what it finds",
+      "agent": "find",
+      "subagent": true,
+      "template": "Find where this is in the repository, or how it works: $ARGUMENTS"
+    },
+    "websearch": {
+      "description": "Search the web (asks first, shows the exact query) in a locked-down subagent",
+      "agent": "websearch",
+      "subagent": true,
+      "template": "Search the web with a short, generic query for: $ARGUMENTS"
     }
   }
 }
