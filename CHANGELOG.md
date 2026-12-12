@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-12 (code search)
+
+### Added
+- `localcode index` and `localcode search "question"`: local search over the current repository,
+  keyword and meaning combined (embeddings from Ollama's `nomic-embed-text`, 127.0.0.1 only).
+  The index is a SQLite file under `~/.local/share/localcode/index/`; files the agent may not
+  read (`.env`, keys, `*.tfvars`...) and anything in `.gitignore` are never indexed. Works with
+  keywords alone until the embedding model is pulled. The agent may run `localcode search`
+  without asking, and `AGENTS.md` tells it to use it before grepping widely.
+- Installer: `EMBED_MODEL` (default `nomic-embed-text`, empty to skip); `localcode doctor` checks it.
+
 ## 2026-12-12 (performance settings)
 
 ### Changed

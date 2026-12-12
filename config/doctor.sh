@@ -42,6 +42,11 @@ if [ -f "$DIR/agent/second-opinion.md" ]; then
   if curl -s --max-time 3 "$URL/api/tags" | grep -q "\"name\":\"$SECOND\""; then ok "@second-opinion uses $SECOND (installed)"
   else warn "@second-opinion needs $SECOND, which is not installed (ollama pull $SECOND)"; fi
 else echo "  --    @second-opinion not installed (no SECOND_MODEL)"; fi
+if [ -f "$DIR/embed.model" ]; then
+  EMB=$(cat "$DIR/embed.model")
+  if curl -s --max-time 3 "$URL/api/tags" | grep -q "\"name\":\"$EMB"; then ok "localcode search uses $EMB (installed)"
+  else warn "localcode search is keyword-only: $EMB is not installed (ollama pull $EMB)"; fi
+else echo "  --    localcode search: no embedding model configured (keyword-only)"; fi
 [ -f "$DIR/skills/code-review/SKILL.md" ] && ok "code-review skill installed" || warn "skill missing in $DIR/skills"
 
 echo "Model"

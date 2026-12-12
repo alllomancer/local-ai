@@ -46,6 +46,8 @@ if [ -n "$MODEL" ]; then
 fi
 
 if [ "${1:-}" = doctor ]; then exec sh "$OPENCODE_CONFIG_DIR/doctor.sh"; fi
+# localcode index | localcode search "question"  -> local code search (keyword + meaning), see config/search.py
+case "${1:-}" in index|search) exec python3 -I "$OPENCODE_CONFIG_DIR/search.py" "$@" ;; esac
 
 # One line saying what you are talking to, before the full-screen UI takes over.
 if [ -t 1 ] && [ $# -eq 0 ]; then

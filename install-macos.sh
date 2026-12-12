@@ -135,6 +135,7 @@ else
 fi
 KEEP_ALIVE="${KEEP_ALIVE:-30m}"
 SECOND_MODEL="${SECOND_MODEL:-}"
+EMBED_MODEL="${EMBED_MODEL-nomic-embed-text}"   # for `localcode search`; EMBED_MODEL= (empty) skips it, search is then keyword-only
 # f16 measured ~8% faster than q8_0 on generation; q8_0 saves ~3 GB at 64K context.
 KV_CACHE="${KV_CACHE:-f16}"
 
@@ -143,6 +144,7 @@ KV_CACHE="${KV_CACHE:-f16}"
 [[ "$CTX" =~ ^[0-9]+$ ]]                 || die "CTX must be a number of tokens, got '$CTX'."
 [[ "$MODEL_GB" =~ ^[0-9]+$ ]]            || die "MODEL_GB must be a whole number of GB, got '$MODEL_GB'."
 [[ "$SECOND_MODEL" =~ ^([A-Za-z0-9._/:-]+)?$ ]] || die "SECOND_MODEL has unexpected characters (allowed: letters, digits, . _ / : -)."
+[[ "$EMBED_MODEL" =~ ^([A-Za-z0-9._/:-]+)?$ ]] || die "EMBED_MODEL has unexpected characters (allowed: letters, digits, . _ / : -)."
 [[ "$KEEP_ALIVE" =~ ^(-1|[0-9]+[smh])$ ]] || die "KEEP_ALIVE must look like 5m, 30m, 2h or -1, got '$KEEP_ALIVE'."
 [[ "$KV_CACHE" =~ ^(f16|q8_0|q4_0)$ ]]    || die "KV_CACHE must be f16, q8_0 or q4_0, got '$KV_CACHE'."
 [[ "$MODEL_DIGEST" =~ ^([0-9a-f]{64})?$ ]] || die "MODEL_DIGEST must be a 64-character SHA-256."
@@ -169,6 +171,7 @@ cat <<EOF
   Tier         $TIER
   Model        $MODEL  (~${MODEL_GB} GB download, $([ -n "$MODEL_DIGEST" ] && echo "digest pinned" || echo "digest NOT pinned"))
   Second model ${SECOND_MODEL:-none (the @second-opinion agent will not be installed)}
+  Search model ${EMBED_MODEL:-none (localcode search will be keyword-only)}
   Context      $CTX tokens (replies up to $OUT_TOKENS), kept in memory $KEEP_ALIVE after use
   Expected     $SPEED
   Installs     Ollama $OLLAMA_VERSION  -> ~/.local/ollama  (login service, 127.0.0.1 only, cloud off)
@@ -275,6 +278,10 @@ if [ -n "$SECOND_MODEL" ]; then
   say "Downloading second model $SECOND_MODEL for @second-opinion (not digest-pinned)"
   "$BIN/ollama" pull "$SECOND_MODEL"
 fi
+if [ -n "$EMBED_MODEL" ]; then
+  say "Downloading embedding model $EMBED_MODEL for localcode search (small, not digest-pinned)"
+  "$BIN/ollama" pull "$EMBED_MODEL"
+fi
 
 # =====================================================================
 # 5. OpenCode
@@ -297,6 +304,7 @@ cp -R "$HERE/config/." "$CFG_DIR/"
 sed -i '' "s#__MODEL__#$MODEL#g" "$CFG_DIR"/agent/*.md   # agents pick the installed model (and its sampling variant)
 if [ -n "$SECOND_MODEL" ]; then sed -i '' "s#__SECOND__#$SECOND_MODEL#g" "$CFG_DIR/agent/second-opinion.md"
 else rm -f "$CFG_DIR/agent/second-opinion.md"; fi   # that agent needs the second model
+[ -z "$EMBED_MODEL" ] || echo "$EMBED_MODEL" > "$CFG_DIR/embed.model"   # doctor and search read this
 echo "$OPENCODE_VERSION" > "$CFG_DIR/opencode.version"   # localcode warns if the running OpenCode differs
 
 case ":$PATH:" in *":$BIN:"*) ;; *)

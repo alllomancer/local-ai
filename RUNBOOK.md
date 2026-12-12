@@ -159,6 +159,14 @@ request slot (`OLLAMA_NUM_PARALLEL=2`) was tested and made no difference, so it 
 - Read-only `git status/diff/log/show`, `ls` and `pwd` run without asking; every other
   command still asks. If Ollama is stopped, `localcode` starts it.
 
+### Code search
+
+`localcode index` (once per repository, then it only embeds what changed) and
+`localcode search "where do we verify the checksum"` find code by meaning and by keyword. The
+agent runs the same command on its own. It needs the small embedding model
+(`ollama pull nomic-embed-text`, about 270 MB); without it, search is keyword-only. Results are
+leads, not facts: the agent is told to open the file before relying on them.
+
 ## What keeps it local
 
 | Control | Where |

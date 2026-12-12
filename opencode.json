@@ -248,6 +248,11 @@
       "effect": "allow"
     },
     {
+      "action": "shell",
+      "resource": "localcode search*",
+      "effect": "allow"
+    },
+    {
       "action": "external_directory",
       "resource": "*",
       "effect": "ask"
