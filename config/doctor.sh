@@ -36,7 +36,7 @@ esac
 [ -f "$DIR/agent/review.md" ] && [ -f "$DIR/agent/verify.md" ] && ok "review and verify agents installed" || warn "agents missing in $DIR/agent"
 if tr -d ' \n' < "$CFG" 2>/dev/null | grep -q '"action":"webfetch","resource":"\*","effect":"deny"'; then ok "web fetch denied for everything except the @web agent"; else fail "webfetch is not denied in $CFG"; fi
 tr '\n' ' ' < "$DIR/agent/web.md" 2>/dev/null | grep -q 'action: webfetch *resource: "\*" *effect: ask' && ok "@web agent asks before every fetch" || warn "@web agent missing or not set to ask"
-for a in tests skim find websearch security scan smarthome videoprompt; do [ -f "$DIR/agent/$a.md" ] && ok "@$a agent installed" || warn "@$a agent missing"; done
+for a in tests skim find websearch security scan smarthome videoprompt cloud; do [ -f "$DIR/agent/$a.md" ] && ok "@$a agent installed" || warn "@$a agent missing"; done
 if [ -f "$DIR/agent/second-opinion.md" ]; then
   SECOND=$(sed -n 's#^model: ollama/\(.*\)\#.*#\1#p' "$DIR/agent/second-opinion.md" | head -1)
   if curl -s --max-time 3 "$URL/api/tags" | grep -q "\"name\":\"$SECOND\""; then ok "@second-opinion uses $SECOND (installed)"

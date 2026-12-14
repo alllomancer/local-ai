@@ -90,12 +90,12 @@ if [ "${1:-}" = ask ]; then
 fi
 # Ask what we are working on, so the session starts with the right agent and skills.
 # Skipped when you pass arguments (-c, run, mini...), when not in a terminal, or when
-# LOCALCODE_FIELD is set (coding | interview | review | security | smarthome | videoprompt | other) to answer in advance.
+# LOCALCODE_FIELD is set (coding | interview | review | security | smarthome | videoprompt | cloud | other) to answer in advance.
 FIELD="${LOCALCODE_FIELD:-}"
 if [ $# -eq 0 ] && [ -z "$FIELD" ] && [ -t 0 ] && [ -t 1 ]; then
-  printf '\nWhat field are we working on today?\n  1) Coding\n  2) Interview questions\n  3) Code review\n  4) Security\n  5) Smart home\n  6) Video prompts\n  7) Something else\n> ' >&2
+  printf '\nWhat field are we working on today?\n  1) Coding\n  2) Interview questions\n  3) Code review\n  4) Security\n  5) Smart home\n  6) Video prompts\n  7) Cloud and Terraform\n  8) Something else\n> ' >&2
   read -r ANS || ANS=
-  case "$ANS" in 2|[iI]*) FIELD=interview ;; 3|[rR]*) FIELD=review ;; 4|[sS]*) FIELD=security ;; 5|[hH]*) FIELD=smarthome ;; 6|[vV]*) FIELD=videoprompt ;; 7|[oO]*) FIELD=other ;; *) FIELD=coding ;; esac
+  case "$ANS" in 2|[iI]*) FIELD=interview ;; 3|[rR]*) FIELD=review ;; 4|[sS]*) FIELD=security ;; 5|[hH]*) FIELD=smarthome ;; 6|[vV]*) FIELD=videoprompt ;; 7|[cCtT]*) FIELD=cloud ;; 8|[oO]*) FIELD=other ;; *) FIELD=coding ;; esac
 fi
 case "$FIELD" in
   coding)    AGENT=build;     OPENER="Today's field: coding. Use the debugging skill when something fails. Ask me what we are building or fixing." ;;
@@ -104,6 +104,7 @@ case "$FIELD" in
   security)  AGENT=security;  OPENER="Today's field: security. Defensive work on systems I own or am authorised to assess. Use the secure-code-review or threat-model skill. Ask me what to review or model." ;;
   smarthome) AGENT=smarthome; OPENER="Today's field: smart home. Use the smart-home-planning or home-assistant-automation skill. Read my home notes first. Ask me what I want to plan or automate." ;;
   videoprompt) AGENT=videoprompt; OPENER="Today's field: video prompts. Use the video-prompt skill. Ask me for the idea and the video model I am using." ;;
+  cloud)     AGENT=cloud;     OPENER="Today's field: cloud and Terraform. Use the terraform-terragrunt, aws or gcp skill. I do not plan or apply from here. Ask me what to design, review or write." ;;
   *)         AGENT= ;         OPENER= ;;
 esac
 if [ $# -eq 0 ] && [ -n "$AGENT" ]; then

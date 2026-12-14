@@ -223,6 +223,21 @@
       "effect": "allow"
     },
     {
+      "action": "skill",
+      "resource": "terraform-terragrunt",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "aws",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "gcp",
+      "effect": "allow"
+    },
+    {
       "action": "glob",
       "resource": "*",
       "effect": "allow"

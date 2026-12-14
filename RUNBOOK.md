@@ -175,6 +175,16 @@ set them from your video model's documentation. Save prompts that worked in
 `~/.local/share/localcode/knowledge/videoprompt/`; it reuses them. It can't see the videos, so
 tell it what worked. Evals: `bench/field_evals.py smarthome` and `video`.
 
+### Cloud and Terraform field
+
+Menu 7 (`LOCALCODE_FIELD=cloud`): the `cloud` agent with skills `terraform-terragrunt`, `aws` and
+`gcp`. It designs, reviews and writes code; it never plans, applies or changes an account. The
+agent config denies `terraform plan/apply/destroy/import/state`, `terragrunt plan/apply/destroy/run`
+and anything with `--all`; plans are read on the pull request in CI. Allowed with a prompt:
+`terraform fmt -check`, `terragrunt hcl format --check`, `terragrunt hcl validate`, and read-only
+`aws` / `gcloud` calls (describe, list, get). It does not print or ask for credentials and uses
+placeholders (`TODO_`) for ids it was not given. Not yet measured by an eval.
+
 ### Reference material and scanners
 
 `./fetch-knowledge.sh` downloads the public reference material the field agents search (OWASP

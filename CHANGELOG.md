@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-14 (cloud and Terraform field)
+
+### Added
+- Menu option 7, `cloud` agent, and skills `terraform-terragrunt`, `aws`, `gcp`. Read-only by
+  design: plan, apply, destroy, import, state and `--all` commands are denied in the agent's
+  permissions; offline format and validate checks and read-only cloud CLI calls ask first.
+  The menu's "something else" is now option 8.
+
 ## 2026-12-14 (reference material and scanners)
 
 ### Added
