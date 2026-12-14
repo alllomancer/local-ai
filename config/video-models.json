@@ -1,0 +1,10 @@
+{
+  "_note": "Starting values, NOT the real limits of any product. Edit them to match the video model you use (check its documentation) and add one profile per model.",
+  "generic": {
+    "max_chars": 1000,
+    "aspects": ["16:9", "9:16", "1:1", "4:3", "21:9"],
+    "min_seconds": 2,
+    "max_seconds": 20,
+    "avoid": []
+  }
+}

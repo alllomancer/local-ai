@@ -24,3 +24,4 @@
 *.tgz
 *.zip
 bench/results.jsonl
+__pycache__/

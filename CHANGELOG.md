@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-13 (smart home and video prompt fields)
+
+### Added
+- Menu options 5 (Smart home) and 6 (Video prompts); `LOCALCODE_FIELD=smarthome|videoprompt`.
+- `smarthome` agent with skills `smart-home-planning` and `home-assistant-automation`, and
+  `localcode hacheck FILE` (structural check of Home Assistant YAML: parses, trigger and action
+  present, valid entity ids, quoted states, risky actions guarded). It is not Home Assistant's own
+  check; the agent says so. Your devices go in `~/.local/share/localcode/knowledge/smarthome/my-home.md`.
+- `videoprompt` agent with skills `video-prompt` and `shot-list`, and `localcode promptcheck FILE`
+  (all slots present, length, aspect and duration per profile, camera term, no negations).
+  `config/video-models.json` holds placeholder limits: edit them for your model.
+- `bench/field_evals.py smarthome|video`: 7 automation requests and 6 video ideas, graded by the
+  checkers plus intent patterns.
+- Each field has a reference folder under `~/.local/share/localcode/knowledge/` that the agents
+  search before answering.
+
+## 2026-12-13 (security field)
+
+### Added
+- Field menu option 4, Security (`LOCALCODE_FIELD=security`), with a read-only `security` agent,
+  skills `secure-code-review`, `threat-model` and `security-finding`, and a `@scan` subagent for
+  semgrep (local rules, `--metrics=off`), bandit and gitleaks (`--redact`). Scanners are optional and
+  not installed by the installer. Reference folder: `~/.local/share/localcode/knowledge/security/`,
+  searched with `localcode search --path`.
+- `bench/security_eval.py`: ten planted-vulnerability files and four safe look-alikes, graded on the
+  agent's final `CWES:` line (found, left alone, false alarms). Results in `bench/BENCHMARKS.md`.
+
 ## 2026-12-12 (code search)
 
 ### Added

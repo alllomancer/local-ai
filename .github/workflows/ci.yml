@@ -30,7 +30,7 @@ jobs:
       - name: JSON configs are valid
         run: jq -e . opencode.json config/xdg/opencode/cli.json > /dev/null
       - name: Benchmark tasks are sound (fail before, pass with the reference solution)
-        run: python3 bench/bench.py --selftest && python3 -I config/websearch.py --selftest
+        run: python3 bench/bench.py --selftest && python3 -I config/websearch.py --selftest && python3 -I bench/security_eval.py --selftest && python3 -I bench/field_evals.py --selftest
       - name: Secret scan (gitleaks)
         run: |
           curl -fsSL -o /tmp/gitleaks.tgz \

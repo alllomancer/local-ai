@@ -48,6 +48,10 @@ fi
 if [ "${1:-}" = doctor ]; then exec sh "$OPENCODE_CONFIG_DIR/doctor.sh"; fi
 # localcode index | localcode search "question"  -> local code search (keyword + meaning), see config/search.py
 case "${1:-}" in index|search) exec python3 -I "$OPENCODE_CONFIG_DIR/search.py" "$@" ;; esac
+# localcode promptcheck FILE  -> check a video-prompt brief, see config/promptcheck.py
+if [ "${1:-}" = promptcheck ]; then shift; exec python3 -I "$OPENCODE_CONFIG_DIR/promptcheck.py" "$@"; fi
+# localcode hacheck FILE  -> structural check of Home Assistant YAML, see config/hacheck.py
+if [ "${1:-}" = hacheck ]; then shift; exec python3 -I "$OPENCODE_CONFIG_DIR/hacheck.py" "$@"; fi
 # localcode websearch "query" | --set-key | --status  -> Brave Search API, see config/websearch.py
 if [ "${1:-}" = websearch ]; then shift; exec python3 -I "$OPENCODE_CONFIG_DIR/websearch.py" "$@"; fi
 
@@ -86,17 +90,20 @@ if [ "${1:-}" = ask ]; then
 fi
 # Ask what we are working on, so the session starts with the right agent and skills.
 # Skipped when you pass arguments (-c, run, mini...), when not in a terminal, or when
-# LOCALCODE_FIELD is set (coding | interview | review | other) to answer in advance.
+# LOCALCODE_FIELD is set (coding | interview | review | security | smarthome | videoprompt | other) to answer in advance.
 FIELD="${LOCALCODE_FIELD:-}"
 if [ $# -eq 0 ] && [ -z "$FIELD" ] && [ -t 0 ] && [ -t 1 ]; then
-  printf '\nWhat field are we working on today?\n  1) Coding\n  2) Interview questions\n  3) Code review\n  4) Something else\n> ' >&2
+  printf '\nWhat field are we working on today?\n  1) Coding\n  2) Interview questions\n  3) Code review\n  4) Security\n  5) Smart home\n  6) Video prompts\n  7) Something else\n> ' >&2
   read -r ANS || ANS=
-  case "$ANS" in 2|[iI]*) FIELD=interview ;; 3|[rR]*) FIELD=review ;; 4|[sSoO]*) FIELD=other ;; *) FIELD=coding ;; esac
+  case "$ANS" in 2|[iI]*) FIELD=interview ;; 3|[rR]*) FIELD=review ;; 4|[sS]*) FIELD=security ;; 5|[hH]*) FIELD=smarthome ;; 6|[vV]*) FIELD=videoprompt ;; 7|[oO]*) FIELD=other ;; *) FIELD=coding ;; esac
 fi
 case "$FIELD" in
   coding)    AGENT=build;     OPENER="Today's field: coding. Use the debugging skill when something fails. Ask me what we are building or fixing." ;;
   interview) AGENT=interview; OPENER="Today's field: interview preparation. Use the interview-questions skill. Ask me for the role and level." ;;
   review)    AGENT=review;    OPENER="Today's field: code review. Use the code-review skill. Ask me what to review, or review my uncommitted changes." ;;
+  security)  AGENT=security;  OPENER="Today's field: security. Defensive work on systems I own or am authorised to assess. Use the secure-code-review or threat-model skill. Ask me what to review or model." ;;
+  smarthome) AGENT=smarthome; OPENER="Today's field: smart home. Use the smart-home-planning or home-assistant-automation skill. Read my home notes first. Ask me what I want to plan or automate." ;;
+  videoprompt) AGENT=videoprompt; OPENER="Today's field: video prompts. Use the video-prompt skill. Ask me for the idea and the video model I am using." ;;
   *)         AGENT= ;         OPENER= ;;
 esac
 if [ $# -eq 0 ] && [ -n "$AGENT" ]; then

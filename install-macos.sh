@@ -305,6 +305,12 @@ sed -i '' "s#__MODEL__#$MODEL#g" "$CFG_DIR"/agent/*.md   # agents pick the insta
 if [ -n "$SECOND_MODEL" ]; then sed -i '' "s#__SECOND__#$SECOND_MODEL#g" "$CFG_DIR/agent/second-opinion.md"
 else rm -f "$CFG_DIR/agent/second-opinion.md"; fi   # that agent needs the second model
 [ -z "$EMBED_MODEL" ] || echo "$EMBED_MODEL" > "$CFG_DIR/embed.model"   # doctor and search read this
+mkdir -p "$HOME/.local/share/localcode/knowledge/security"   # your own reference material; see its README.md
+for F in security smarthome videoprompt; do   # reference folders the field agents search; never overwritten
+  mkdir -p "$HOME/.local/share/localcode/knowledge/$F"
+  [ -f "$HOME/.local/share/localcode/knowledge/$F/README.md" ] || cp "$HERE/config/knowledge-$F-README.md" "$HOME/.local/share/localcode/knowledge/$F/README.md"
+done
+[ -f "$HOME/.local/share/localcode/knowledge/smarthome/my-home.md" ] || cp "$HERE/config/knowledge-smarthome-my-home.md" "$HOME/.local/share/localcode/knowledge/smarthome/my-home.md"
 echo "$OPENCODE_VERSION" > "$CFG_DIR/opencode.version"   # localcode warns if the running OpenCode differs
 
 case ":$PATH:" in *":$BIN:"*) ;; *)

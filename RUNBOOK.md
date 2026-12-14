@@ -133,12 +133,13 @@ request slot (`OLLAMA_NUM_PARALLEL=2`) was tested and made no difference, so it 
   own machine. `bench/bench.py --selftest` checks the tasks without the model. Results and next steps
   are logged in `bench/BENCHMARKS.md`.
 - Every plain `localcode` asks **what field are we working on today** (coding, interview
-  questions, code review, something else) and starts with the matching agent and an opening
+  questions, code review, security, something else) and starts with the matching agent and an opening
   prompt that names the skill to use. Skills live in `~/.config/localcode/skills/`:
-  `code-review`, `debugging`, `interview-questions`; OpenCode loads one when its
+  `code-review`, `debugging`, `interview-questions`, `secure-code-review`, `threat-model`, `security-finding`; OpenCode loads one when its
   description matches the task. `LOCALCODE_FIELD=interview localcode` answers in advance;
   any argument (`-c`, `run`, `mini`) skips the question. Add a field by adding an agent in
-  `config/agent/`, a skill in `config/skills/`, and a line in the `case` in `localcode`.
+  `config/agent/`, a skill in `config/skills/`, an `allow` rule for the skill in `opencode.json`
+  (otherwise `localcode run` cannot load it), and a line in the `case` in `localcode`.
 - `@web <url> <question>` reads one page through the locked-down web agent: you approve each
   URL, it cannot read your files or run commands, and what it returns is treated as untrusted
   (it quotes any text aimed at tricking an AI). Its rules are prompts a local model follows,
@@ -158,6 +159,33 @@ request slot (`OLLAMA_NUM_PARALLEL=2`) was tested and made no difference, so it 
 - `localcode -c` continues the last session; `localcode mini` opens OpenCode's small interface.
 - Read-only `git status/diff/log/show`, `ls` and `pwd` run without asking; every other
   command still asks. If Ollama is stopped, `localcode` starts it.
+
+### Smart home and video prompt fields
+
+**Smart home** (menu 5): plans hubs, protocols and devices, and writes Home Assistant YAML for
+you to paste; it never touches a live system. List your rooms and entity ids in
+`~/.local/share/localcode/knowledge/smarthome/my-home.md` so it uses real ids. Its YAML goes
+through `localcode hacheck`, a structural check; still run Home Assistant's own configuration
+check before reloading. Locks, alarms, garage doors and heaters need a condition.
+
+**Video prompts** (menu 6): writes three variants per idea in a fixed format (subject, action,
+setting, camera, lighting, style, aspect, duration, final prompt), checked by
+`localcode promptcheck`. The limits in `~/.config/localcode/video-models.json` are placeholders:
+set them from your video model's documentation. Save prompts that worked in
+`~/.local/share/localcode/knowledge/videoprompt/`; it reuses them. It can't see the videos, so
+tell it what worked. Evals: `bench/field_evals.py smarthome` and `video`.
+
+### Security field
+
+Choose "Security" in the menu (or `LOCALCODE_FIELD=security localcode`). The `security` agent is
+read-only and defensive: secure code review (every finding traced from untrusted input to a
+dangerous use and mapped to a CWE), STRIDE threat models, and learning. It declines offensive
+requests against systems you don't own and doesn't write malware or exploit chains. Reference
+material you add to `~/.local/share/localcode/knowledge/security/` (OWASP, ATT&CK, NIST, your
+own notes) is searched and cited before it answers from memory. `@scan` runs semgrep (local rules
+only, metrics off), bandit and gitleaks (always `--redact`, so secret values never reach the
+model) if you install them; every run asks first. `bench/security_eval.py` measures it: ten files
+with one planted bug each plus four safe look-alikes, scored on bugs found and false alarms.
 
 ### Web search (optional)
 

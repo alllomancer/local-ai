@@ -158,3 +158,47 @@ All 6 of 6 passed, so tool calls still work after the v0.40.20 OpenAI-compatible
 About 3.5-5x faster per task. Cause not isolated (the Ollama bump is the only change, but the model
 was also freshly loaded and warm); worth re-running once more on a cold start to confirm.
 Round 2 is faster than round 1 in each task, so warm-up matters.
+
+## 2026-12-13: security agent, first run (`bench/security_eval.py`)
+
+Ten files with one planted bug each, four safe look-alikes. One run each, qwen3.5:35b-a3b
+(`precise`), OpenCode v2.5.1, Ollama v0.40.22, no scanners installed, empty knowledge folder.
+
+**Found 9 of 10 vulnerabilities; 2 of 4 safe files left alone; 5 extra CWE ids reported.**
+Times 15-45 s per file.
+
+| Case | Result | Reported |
+|---|---|---|
+| sqli, cmdi, traversal, pickle, secret, ssrf, xss, eval | pass | the planted CWE only |
+| md5pw | pass, with an extra | CWE-327 (accepted) and CWE-400 (not planted) |
+| timing (`!=` on a token) | **missed** | none |
+| safe_sql, safe_token | correct | none |
+| safe_cmd (regex-validated, no shell) | **false alarm** | CWE-918 (wrong class) |
+| safe_path (realpath + commonpath) | **false alarm** | CWE-22, CWE-352, CWE-400 |
+
+Reading: finding obvious bugs is solid; the weakness is false alarms on correctly written code
+(the skill says to look for the safe pattern first, and the model only half does) and subtle
+bugs (timing comparison). One run per case, so treat single results as indicative.
+
+Next for this agent: a second pass that asks "is the safe pattern present here?" for each
+finding before reporting (a `@second-opinion` or verify step), few-shot examples of safe
+code in the skill, and a bigger case set (20+) before drawing conclusions.
+
+## 2026-12-13 (later): all three field evals, skills actually loaded
+
+The first runs above (security 9/10 and the first smart home / video runs, 5/7 and 0/6) ran
+**without their skills**: the new skills were not on the `permission skill` allow list, so
+`localcode run` auto-rejected loading them. Fixed by allowing them in `opencode.json`; the agents
+also now check with `--text` (a pipe asks for permission). Results with skills loaded, one run each:
+
+| Suite | Result | Notes |
+|---|---|---|
+| security | **10/10 found, 4/4 safe files left alone**, 2 extra CWEs | extras: CWE-20 and CWE-209 on `secret`. Before: 9/10 and 2/4. |
+| smarthome | **6/7** | `arrive` failed: wrote an unlock on arrival with no condition (the guard the skill requires). |
+| video | **5/6** | `forest` produced no labelled variants (format drift); the other five gave 3 valid variants. |
+
+Skills made the difference on security (`timing` found, both false alarms gone) and on video
+(0/6 to 5/6, since the labelled format lives in the skill). Caveats: one run per case, small
+sets (14, 7, 6), graders are mechanical (CWE ids; YAML structure; prompt slots), and the same
+cases were used to find the skill bug, so do not read these as general accuracy. Next: repeat
+runs (`--repeat 3`) to see variance, add cases, and look at the `arrive` and `forest` outputs.

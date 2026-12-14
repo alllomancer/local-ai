@@ -188,6 +188,41 @@
       "effect": "allow"
     },
     {
+      "action": "skill",
+      "resource": "secure-code-review",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "threat-model",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "security-finding",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "home-assistant-automation",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "smart-home-planning",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "video-prompt",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "shot-list",
+      "effect": "allow"
+    },
+    {
       "action": "glob",
       "resource": "*",
       "effect": "allow"
