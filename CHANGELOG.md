@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-14 (reference material and scanners)
+
+### Added
+- `fetch-knowledge.sh`: downloads OWASP Cheat Sheets (144) and ASVS 5.0 (27 chapters), Home Assistant
+  automation docs (18 pages) and the semgrep rules (about 1,500 rules for common languages) into
+  `~/.local/share/localcode/knowledge/`.
+- Scanners installed with Homebrew on this Mac: gitleaks 8.30.1, bandit 1.9.4, semgrep 1.188.0.
+  Verified offline: bandit and semgrep (local rules, `--metrics=off`) flag the planted SQL injection,
+  gitleaks (`--redact`) flags a token-shaped string and prints no value.
+
 ## 2026-12-13 (smart home and video prompt fields)
 
 ### Added

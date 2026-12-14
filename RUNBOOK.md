@@ -175,6 +175,15 @@ set them from your video model's documentation. Save prompts that worked in
 `~/.local/share/localcode/knowledge/videoprompt/`; it reuses them. It can't see the videos, so
 tell it what worked. Evals: `bench/field_evals.py smarthome` and `video`.
 
+### Reference material and scanners
+
+`./fetch-knowledge.sh` downloads the public reference material the field agents search (OWASP
+Cheat Sheets and ASVS, Home Assistant automation docs) and the semgrep rules `@scan` uses; then
+`localcode index ~/.local/share/localcode/knowledge/security` (and `.../smarthome`). Scanners come
+from Homebrew: `brew install gitleaks bandit semgrep`. They run offline: semgrep only with the local
+rules folder and `--metrics=off`, gitleaks only with `--redact`. Licences differ (Home Assistant docs
+are non-commercial, semgrep rules are for internal use); `fetch-knowledge.sh` lists them.
+
 ### Security field
 
 Choose "Security" in the menu (or `LOCALCODE_FIELD=security localcode`). The `security` agent is

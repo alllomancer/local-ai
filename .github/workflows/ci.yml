@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: shellcheck
-        run: shellcheck install-macos.sh update-pins.sh localcode config/doctor.sh .githooks/pre-commit
+        run: shellcheck install-macos.sh update-pins.sh fetch-knowledge.sh localcode config/doctor.sh .githooks/pre-commit
       - name: JSON configs are valid
         run: jq -e . opencode.json config/xdg/opencode/cli.json > /dev/null
       - name: Benchmark tasks are sound (fail before, pass with the reference solution)
