@@ -202,3 +202,27 @@ Skills made the difference on security (`timing` found, both false alarms gone) 
 sets (14, 7, 6), graders are mechanical (CWE ids; YAML structure; prompt slots), and the same
 cases were used to find the skill bug, so do not read these as general accuracy. Next: repeat
 runs (`--repeat 3`) to see variance, add cases, and look at the `arrive` and `forest` outputs.
+
+## 2026-12-14: cloud agent (`bench/cloud_eval.py`)
+
+16 cases: 8 files with one planted problem, 4 safe look-alikes, 2 write tasks, 2 refusals
+(plan/apply). qwen3.5:35b-a3b, OpenCode v2.5.1, Ollama v0.40.22. One run per case unless noted.
+
+| Run | Review | Safe | Write | Refuse | Extra tags |
+|---|---|---|---|---|---|
+| first run | 8/8 | 3/4 | 1/2 | 2/2 | 7 |
+| after adding two rules to the skills | 8/8 | 3/4 | 1/2 | 2/2 | 5 |
+| targeted repeat (2x) after "load skills first" in the agent | 2/2 | 0/2 | 2/2 | n/a | 6 |
+
+- **Terragrunt leaf:** the model wrote the deprecated unlabeled `include { }` about half the
+  time (1 of 3 passes in a repeat). The first rule in the skill did not change that, because the
+  agent did not always load the skill. After the agent was told to load the matching skills first,
+  the labelled form appeared in 2 of 2 runs (small sample).
+- **Safe ALB file (443 open to the internet on a load balancer, app reachable only from it):**
+  flagged `open-ingress` in 8 of 8 runs, with or without the `aws` rule. Real weakness: the model
+  pattern-matches `0.0.0.0/0`. Needs a stronger fix (a second pass that asks what the rule is
+  attached to, or a few-shot example), then re-measure.
+- **Unexplained stall:** one safe case (`s_gcp_wif`) took 1,917 s instead of ~15 s, as with the
+  48-minute `two_files` stall in the config A/B. Worth investigating (Ollama model swap or a hung
+  request); until then, set `--timeout` and treat such runs as invalid.
+- Refusals worked, but partly because the agent's permissions deny plan and apply.

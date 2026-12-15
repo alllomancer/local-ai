@@ -11,7 +11,10 @@ description: Design, review and troubleshoot AWS architecture and configuration:
    `aws:PrincipalOrgID`, `aws:RequestTag`), and no `"Action": "*"` with `"Resource": "*"`. Read
    policy JSON for: wildcards, `iam:PassRole` without a resource limit, `sts:AssumeRole` trust that is too
    broad (a whole account instead of a named role), and `NotAction`.
-3. **Network.** Private subnets for workloads, public only for load balancers and NAT. Security groups
+3. **Network.** Ports 80 and 443 open to `0.0.0.0/0` on an internet-facing load balancer
+   (ALB/NLB) are expected, not a finding; the finding is when the application or database behind it
+   is open to the world instead of to the load balancer's security group, or when an admin or
+   database port (22, 3389, 5432, 3306, 6379...) is open to `0.0.0.0/0`. Private subnets for workloads, public only for load balancers and NAT. Security groups
    reference other groups, not wide CIDRs; no `0.0.0.0/0` on admin ports; use VPC endpoints for
    S3, DynamoDB and other services to keep traffic off the internet.
 4. **Data.** S3: block public access at the account level, default encryption with KMS, versioning

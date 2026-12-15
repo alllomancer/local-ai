@@ -34,7 +34,7 @@ description: Write, review and debug Terraform modules and Terragrunt configurat
 ## Terragrunt
 1. **Layout:** a root `root.hcl` (or `terragrunt.hcl`) with `remote_state`, `generate "provider"` and
    common `inputs`; per-environment folders each with an `env.hcl` read via `read_terragrunt_config`;
-   leaf folders with a `terragrunt.hcl` that `include`s the root and sets `terraform { source = ... }`
+   leaf folders with a `terragrunt.hcl` that `include`s the root with a **labelled** block, `include "root" { path = find_in_parent_folders("root.hcl") }` (the unlabelled `include { ... }` form is deprecated; never write it) and sets `terraform { source = ... }`
    pinned to a tagged module version, never a branch.
 2. **Dependencies:** use `dependency` blocks for outputs and `dependencies` for ordering; give
    `mock_outputs` with `mock_outputs_allowed_terraform_commands = ["validate", "plan"]` so
