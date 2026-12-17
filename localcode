@@ -88,6 +88,14 @@ if [ "${1:-}" = ask ]; then
   "$OC" --standalone run "$*" || exit $?
   exec "$OC" --standalone run --continue --agent verify "Verify your previous answer. Check every concrete claim against the actual files or command output."
 fi
+# localcode web [port]  -> the same agents in a browser. Localhost only, password-protected.
+if [ "${1:-}" = web ]; then
+  PORT="${2:-4096}"
+  case "$PORT" in ''|*[!0-9]*) echo "localcode web: port must be a number" >&2; exit 1 ;; esac
+  OPENCODE_SERVER_PASSWORD="${OPENCODE_SERVER_PASSWORD:-$(openssl rand -hex 12)}"; export OPENCODE_SERVER_PASSWORD
+  printf 'localcode web: http://127.0.0.1:%s  (this Mac only)\n  user: opencode\n  password: %s\nCtrl-C stops it. Pick the field with the agent selector in the page.\n' "$PORT" "$OPENCODE_SERVER_PASSWORD" >&2
+  exec "$OC" serve --hostname 127.0.0.1 --port "$PORT"
+fi
 # Ask what we are working on, so the session starts with the right agent and skills.
 # Skipped when you pass arguments (-c, run, mini...), when not in a terminal, or when
 # LOCALCODE_FIELD is set (coding | interview | review | security | smarthome | videoprompt | cloud | other) to answer in advance.

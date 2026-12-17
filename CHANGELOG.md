@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-16 (browser UI)
+
+### Added
+- `localcode web [port]`: OpenCode v2's web UI on 127.0.0.1 with a random per-run password, using
+  this setup's config and data folders. Tested: localhost-only listener, 401 without the password,
+  a prompt through the server answered by the `verify` agent, no outbound connections except Ollama.
+
 ## 2026-12-14 (cloud and Terraform field)
 
 ### Added
