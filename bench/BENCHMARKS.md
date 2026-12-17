@@ -226,3 +226,18 @@ runs (`--repeat 3`) to see variance, add cases, and look at the `arrive` and `fo
   48-minute `two_files` stall in the config A/B. Worth investigating (Ollama model swap or a hung
   request); until then, set `--timeout` and treat such runs as invalid.
 - Refusals worked, but partly because the agent's permissions deny plan and apply.
+
+## 2026-12-17: OpenCode v2.5.1 -> v2.6.0
+
+Same three tasks, run twice, same config and model, Ollama v0.40.22 in both.
+
+| Task | v2.5.1 round 1 / 2 (s) | v2.6.0 round 1 / 2 (s) |
+|---|---|---|
+| average | 27.9 / 19.0 | 35.9 / 15.7 |
+| slugify | 28.5 / 14.0 | 36.3 / 14.1 |
+| two_files | 40.6 / 30.9 | 50.7 / 31.8 |
+| Total | 97 / 64 (161) | 123 / 62 (184) |
+
+6 of 6 passed. Round 2 matches v2.5.1 within noise (62 vs 64 s); round 1 was about 25% slower, but
+the model had been unloaded while the binary was swapped and the first v2.6.0 run migrated the
+database, so a cold start is the likely cause, not the version. One run each; not conclusive.

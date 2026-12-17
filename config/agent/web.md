@@ -4,6 +4,9 @@ mode: subagent
 model: ollama/__MODEL__#precise
 steps: 4
 permissions:
+  - action: subagent
+    resource: "*"
+    effect: deny
   - action: webfetch
     resource: "*"
     effect: ask

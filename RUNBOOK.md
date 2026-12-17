@@ -179,7 +179,7 @@ tell it what worked. Evals: `bench/field_evals.py smarthome` and `video`.
 
 `localcode web [port]` (default 4096) serves the same agents, skills and config in a browser at
 `http://127.0.0.1:<port>`, this Mac only, with a fresh random password printed when it starts
-(user `opencode`). Pick the field with the page's agent selector. Checked on v2.5.1: the server
+(user `opencode`). Pick the field with the page's agent selector. Checked on v2.5.1 and again on v2.6.0 (which needs Chrome/Edge 137+, Firefox 153+ or Safari 27+): the server
 listens only on 127.0.0.1, the API answers 401 without the password, and its only outbound
 connection while answering a prompt was Ollama on 127.0.0.1. Caveats: the page's own scripts contain a
 few cosmetic links the browser may fetch (OpenCode's icon and theme files at opencode.ai), and the

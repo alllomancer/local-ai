@@ -4,6 +4,9 @@ mode: subagent
 model: ollama/__MODEL__#precise
 steps: 8
 permissions:
+  - action: subagent
+    resource: "*"
+    effect: deny
   - action: edit
     resource: "*"
     effect: deny

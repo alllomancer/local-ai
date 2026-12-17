@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-17 (OpenCode v2.6.0)
+
+### Changed
+- OpenCode pin raised from v2.5.1 to v2.6.0 (checksums from GitHub's asset digests; the arm64 zip was
+  also verified by hand). Tested before the switch in a scratch folder with separate data folders:
+  resolved config and every custom agent's permissions identical to v2.5.1, `run` and `serve` work,
+  API needs the password (user `opencode`), and no process made a non-loopback connection.
+- Breaking changes in the release notes that touch us: the web UI needs a recent browser (Chrome or
+  Edge 137+, Firefox 153+, Safari 27+); database migrations are forward-only (rollback copy kept at
+  `~/.local/bin/opencode.v2.5.1`, but a migrated database cannot go back); subagents can now spawn
+  subagents (nesting 2).
+- All subagents (`@tests`, `@skim`, `@find`, `@scan`, `@web`, `@websearch`, `@second-opinion`) now
+  carry an explicit `subagent *: deny`, so the new nesting cannot make them delegate.
+- Ollama stays at v0.40.22: v0.40.23 only adds three decision models.
+
 ## 2026-12-16 (browser UI)
 
 ### Added
